@@ -1,26 +1,22 @@
-# MSX-DOS2 VM with BDS C for Web
+# MSX-DOS2 VM with BDS C for Web Ver 0.1
 
 [Open MSX-DOS2 Virtual Machine](https://masakioba.github.io/msx-dos2-vm/msxdos2vm.html)
 
-This software will probably never be completed.
+MSX-C 1.2 (for MSX-DOS 2 only) is now operational.
 
-このソフトウェアはおそらく永遠に完成しません。
+MSX-C 1.2 (MSX-DOS 2専用)が動作するようになりました。
 
 A web-based MSX-DOS 2 compatible environment with built-in BDS C and a machine language monitor.
 
 BDS Cとマシン語モニタを内蔵した、WebベースのMSX-DOS 2互換環境です。
-
-実際には CP/Mや8080に関する部分でさえ完全ではない。
-
-In fact, even the CP/M and 8080 parts are not complete.
 
 | Software | OS | Developer / Version | Status |
 |---|---|---|---|
 | BDS C | CP/M | BD Software | 〇 |
 | M80 / L80 | CP/M | Microsoft | 〇 |
 | ZSM | CP/M | Zilog/Mostek Z80 Assembler Version 3.4 | 〇 |
-| Z80ASM 1.32 | CP/M | SLR Systems | × |
-| MSX-C Ver 1.2 | MSX-DOS 2 | ASCII | × |
+| Z80ASM 1.32 | CP/M | SLR Systems | 〇 |
+| MSX-C Ver 1.2 | MSX-DOS 2 | ASCII | 〇 |
 
 [![Screenshot](jpeg/msxdos2vm.jpeg)](jpeg/msxdos2vm.jpeg)
 
@@ -32,9 +28,9 @@ JavaScriptを使用してWebブラウザ上で動作します。Intel 8080、Z80
 
 Unlike a conventional MSX emulator, it does not emulate the entire MSX hardware. It focuses on running MSX-DOS programs in a convenient environment.
 
-This software consists of a CPU emulator and an MSX-DOS compatibility layer.
+This software consists of a CPU emulator and an MSX-DOS 2 compatibility layer.
 
-このソフトウェアはCPUエミュレーターとMSX-DOS互換レイヤーで構成されています。
+このソフトウェアはCPUエミュレーターとMSX-DOS 2互換レイヤーで構成されています。
 
 It does not use the original MSX-DOS or any MSX ROMs. MSX BIOS is not implemented.
 
