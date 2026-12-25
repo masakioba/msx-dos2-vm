@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>R800 MSX-DOS2 Virtual Machine</title>
+  <title>MSX-DOS2 VM with BDS C for Web Ver 0.1</title>
   <style>
     :root {
       --bg: #121214;
@@ -30,6 +30,16 @@
       background: #18181b; padding: 6px 12px; font-size: 0.75rem; color: #888;
       border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;
     }
+    #selectionMenu { display:none; }
+    #selectionMenu:popover-open { display:block; }
+    #selectionMenu {
+      position:fixed; inset:auto; margin:0; padding:4px; min-width:145px;
+      background:#1c2530; border:1px solid #596375; border-radius:6px;
+      box-shadow:0 4px 16px #0008;
+    }
+    #selectionMenu button:not([hidden]) { display:block; width:100%; padding:7px 12px; text-align:left;
+      background:transparent; color:#edf3fa; border:0; font-size:14px; }
+    #selectionMenu button:hover, #selectionMenu button:focus-visible { background:#365575; }
     #terminalScreen {
       flex: 1 1 0; min-height: 0; padding: 12px; color: var(--term-green); background: #050b05;
       overflow-y: auto; white-space: pre-wrap; word-break: break-all; font-size: 0.9rem; line-height: 1.4; outline: none;
@@ -85,18 +95,37 @@
     #viPanel { display:flex; flex-direction:column; background:#101317; border:1px solid #596375; border-radius:7px;
       width:min(94vw,1000px); height:min(88vh,780px); overflow:hidden; }
     #viHeader { color:#dce4ec; padding:9px 12px; background:#1c2530; font-size:13px; }
-    #viText { flex:1; min-height:0; resize:none; box-sizing:border-box; width:100%; background:#071009; color:#d2fad5;
+    #viBody {display:flex;flex:1;min-height:0;background:#071009;}
+    #viNumbers {margin:0;padding:12px 9px 34px;box-sizing:border-box;overflow:hidden;flex:none;min-width:4ch;text-align:right;user-select:none;font:15px/22.5px Consolas,monospace;color:#93a89e;background:#101e1c;border-right:1px solid #31413d;}
+    #viNumbers[hidden]{display:none}
+    #viText { flex:1; min-width:0; min-height:0; resize:none; box-sizing:border-box; width:100%; background:#071009; color:#d2fad5;
       font:15px/1.5 Consolas,monospace; white-space:pre; overflow:auto; tab-size:4; padding:12px; border:0; outline:none; caret-color:#ffff66; }
     #viText::selection { background:#ffe071; color:#101317; }
     #viStatus { color:#cbd6e3; background:#263342; padding:5px 12px; font-size:12px; }
     #viCommand { box-sizing:border-box; background:#070c13; color:#fff; border:0; outline:none; width:100%;
       font:14px Consolas,monospace; padding:8px 12px; display:none; }
     #viHint { color:#9aa9b9; font-size:11px; padding:5px 12px; }
+    #viHelp {color:#e0e9ef;background:#101a23;border:1px solid #586f80;border-radius:9px;
+      width:min(820px,92vw);max-height:85vh;padding:0;font:14px/1.6 "Yu Gothic UI",sans-serif;}
+    #viHelp[open] {display:flex;flex-direction:column;}
+    #viHelp::backdrop {background:#030a11b8;}
+    #viHelp header,#viHelp nav {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 16px;}
+    #viHelp header {background:#1c2b39;justify-content:space-between;}
+    #viHelp nav {border-bottom:1px solid #364756;}
+    #viHelp button {color:#d7e3ef;background:#223445;padding:5px 10px;border:1px solid #45586b;border-radius:5px;}
+    #viHelp button[aria-pressed=true] {background:#134837;color:#bcffdc;border-color:#56be95;}
+    #viHelp button:focus-visible {outline:2px solid #ffd875;}
+    #viHelpBody {overflow:auto;overscroll-behavior:contain;padding:0 18px 16px;min-height:0;}
+    #viHelpBody h3 {font-size:14px;color:#89e5ba;margin:16px 0 4px;}
+    #viHelpBody dl {display:grid;grid-template-columns:minmax(32%,max-content) 1fr;margin:0;}
+    #viHelpBody dt,#viHelpBody dd {margin:0;padding:5px 6px;border-bottom:1px solid #24323f;}
+    #viHelpBody dt {font:14px/1.6 Consolas,monospace;color:#ffda91;}
+    @media(max-width:560px){#viHelpBody dl{display:block}#viHelpBody dt{border:none;padding-bottom:0}}
   </style>
 </head>
 <body>
 
-  <h1>MSX-DOS2 VM + BDS C + R800/Z80 Machine Code Monitor</h1>
+  <h1>MSX-DOS2 VM with BDS C for Web Ver 1.0 , R800/Z80 Monitor , supports MSX-C 1.2,M80,Z80ASM,ZSM</h1>
 
   <div class="top-layout">
     <div class="terminal-container" id="dropZone">
@@ -134,6 +163,7 @@
         <div class="reg-box"><span class="reg-label">HL</span><span id="regHL" class="reg-val">0000</span></div>
         <div class="reg-box"><span class="reg-label">IX</span><span id="regIX" class="reg-val">0000</span></div>
         <div class="reg-box"><span class="reg-label">IY</span><span id="regIY" class="reg-val">0000</span></div>
+        <div class="reg-box"><span class="reg-label">WZ</span><span id="regWZ" class="reg-val">0000</span></div>
       </div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -187,13 +217,28 @@
   </div>
 
 
+  <div id="selectionMenu" popover="auto" aria-label="Clipboard">
+    <button type="button" id="selectionCopy">Copy　コピー</button>
+    <button type="button" id="selectionPaste">Paste　貼り付け</button>
+  </div>
   <div id="viOverlay" role="dialog" aria-modal="true" aria-label="vi editor">
     <div id="viPanel">
       <div id="viHeader"></div>
-      <textarea id="viText" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" ></textarea>
+      <div id="viBody"><pre id="viNumbers" hidden aria-hidden="true"></pre>
+      <textarea id="viText" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" ></textarea></div>
       <div id="viStatus">NORMAL</div>
       <input id="viCommand" autocomplete="off" spellcheck="false" aria-label="vi command">
-      <div id="viHint">i/I/o/O: insert  |  Esc: normal  |  h j k l: move  |  x dd yy p P  |  /: search  |  :w :q :wq :wq! :q!</div>
+      <dialog id="viHelp" aria-labelledby="viHelpTitle" lang="ja">
+        <header><strong id="viHelpTitle">vi ヘルプ</strong><button id="viHelpClose" type="button">閉じる　Esc / q</button></header>
+        <nav aria-label="ヘルプの項目">
+          <button data-topic="commands">:help　操作一覧</button>
+          <button data-topic="set">設定</button>
+          <button data-topic="mark">マーク</button>
+          <button data-topic="range">範囲指定</button>
+        </nav>
+        <div id="viHelpBody" tabindex="0" aria-label="操作説明"></div>
+      </dialog>
+      <div id="viHint">右クリックで貼り付け / Ctrl+V · :help · i I a A o O · Esc · 0 $ gg G · d y p P · u Ctrl-R · ma 'a · / ? · :se nu · :set all · :set ff=dos|unix · :w :wq :q!</div>
     </div>
   </div>
   <script src="bdsc.js"></script>
@@ -208,6 +253,10 @@
         this.prompt = "A:\\>";
         this.isWaitingInput = true;
         this.inputMode = "shell";
+        this.batch = null;
+        this.history = [];
+        this.historyLimit = 100;
+        this.resetHistoryPosition();
         this.copyConFileName = "";
         this.copyConBuffer = "";
         this.onCommand = null;
@@ -216,6 +265,21 @@
       }
 
       setPrompt(p) { this.prompt = p; }
+
+      resetHistoryPosition() {
+        this.historyIndex = this.history.length;
+        this.historyDraft = "";
+      }
+
+      recallCommand(direction) {
+        const end = this.history.length;
+        const next = Math.max(0, Math.min(end, this.historyIndex + direction));
+        if (next === this.historyIndex) return;
+        if (this.historyIndex === end) this.historyDraft = this.currentInput;
+        this.historyIndex = next;
+        this.currentInput = next === end ? this.historyDraft : this.history[next];
+        this.render();
+      }
 
       beep() {
         try {
@@ -233,34 +297,43 @@
         } catch(e) {}
       }
 
+      pasteText(text) {
+        if (this.batch && !comProgramActive && this.inputMode === "shell") return;
+        if (!text) return;
+
+        if (this.inputMode === "copy_con") {
+          const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            this.buffer += line + "\r\n";
+            this.handleCopyConLine(line);
+          }
+          this.render();
+        } else if (typeof comProgramActive !== "undefined" && comProgramActive) {
+          for (const ch of text.replace(/\r\n?/g, "\n")) {
+            if (ch === "\n") vm.dosInput.push(13);
+            else vm.dosInput.push(ch.charCodeAt(0));
+          }
+        } else {
+          this.currentInput += text.replace(/[\r\n]/g, "");
+          this.render();
+        }
+      }
+
       initEvents() {
         this.screenEl.addEventListener("click", () => this.screenEl.focus());
 
         this.screenEl.addEventListener("paste", (e) => {
           e.preventDefault();
-          const text = (e.clipboardData || window.clipboardData).getData("text");
-          if (!text) return;
-
-          if (this.inputMode === "copy_con") {
-            const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-            for (let i = 0; i < lines.length; i++) {
-              const line = lines[i];
-              this.buffer += line + "\r\n";
-              this.handleCopyConLine(line);
-            }
-            this.render();
-          } else if (typeof comProgramActive !== "undefined" && comProgramActive) {
-            for (const ch of text.replace(/\r\n?/g, "\n")) {
-              if (ch === "\n") vm.dosInput.push(13);
-              else vm.dosInput.push(ch.charCodeAt(0));
-            }
-          } else {
-            this.currentInput += text.replace(/[\r\n]/g, "");
-            this.render();
-          }
+          this.pasteText((e.clipboardData || window.clipboardData).getData("text"));
         });
 
         this.screenEl.addEventListener("keydown", (e) => {
+          if (this.batch && e.ctrlKey && e.key.toLowerCase() === "c" && !vi.open) {
+            e.preventDefault();
+            abortExecution();
+            return;
+          }
           if (typeof comProgramActive !== "undefined" && comProgramActive) {
             if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c") {
               e.preventDefault();
@@ -302,6 +375,13 @@
             return;
           }
           if (!this.isWaitingInput) return;
+          if (this.inputMode === "shell" && !e.isComposing && e.keyCode !== 229 &&
+              !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey &&
+              (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+            e.preventDefault();
+            this.recallCommand(e.key === "ArrowUp" ? -1 : 1);
+            return;
+          }
 
           if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
             e.preventDefault();
@@ -329,7 +409,13 @@
             this.currentInput = "";
             this.render();
             if (this.inputMode === "shell") {
-              if (this.onCommand) this.onCommand(line.trim());
+              const command = line.trim();
+              if (command && command !== this.history[this.history.length - 1]) {
+                this.history.push(command);
+                if (this.history.length > this.historyLimit) this.history.shift();
+              }
+              this.resetHistoryPosition();
+              if (this.onCommand) this.onCommand(command);
             } else if (this.inputMode === "copy_con") {
               this.handleCopyConLine(line);
             }
@@ -379,8 +465,22 @@
         this.buffer += String.fromCharCode(ch);
         this.render();
       }
-      showPrompt() { this.buffer += this.prompt; this.currentInput = ""; this.isWaitingInput = true; this.render(); }
-      clear() { this.buffer = ""; this.currentInput = ""; this.render(); }
+      showPrompt() {
+        if (this.batch) {
+          // An interactive command has returned control to the batch runner.
+          if (!comProgramActive && !vi.open && this.inputMode === "shell") {
+            this.isWaitingInput = false;
+            this.batch.resume?.();
+          }
+          return;
+        }
+        this.resetHistoryPosition();
+        this.buffer += this.prompt;
+        this.currentInput = "";
+        this.isWaitingInput = true;
+        this.render();
+      }
+      clear() { this.resetHistoryPosition(); this.buffer = ""; this.currentInput = ""; this.render(); }
       render() { this.textEl.textContent = this.buffer + this.currentInput; this.screenEl.scrollTop = this.screenEl.scrollHeight; }
     }
 
@@ -655,11 +755,14 @@
         this.dosVerify = false;
         this.dosSearch = [];
         this.dosDrive = 0;
-        this.dos2Handles = new Map(); this.dos2DeviceModes = new Map(); this.dos2LastError = 0; this.dos2Environment=new Map(); this.dos2Searches=new Map(); this.dos2FibPaths=new Map(); this.dos2DiskCheck=0; this.dos2Redirection=0; this.dos2WholePath=null;
+        // Shared by the shell and DOS2 calls across COM resets.
+        this.dos2Environment = new Map();
+        this.dos2Handles = new Map(); this.dos2DeviceModes = new Map(); this.dos2LastError = 0; this.dos2Searches=new Map(); this.dos2FibPaths=new Map(); this.dos2DiskCheck=0; this.dos2Redirection=0; this.dos2WholePath=null;
 
         this.a = 0; this.b = 0; this.c = 0; this.d = 0; this.e = 0; this.h = 0; this.l = 0;
         this.ix = 0; this.iy = 0;
         this.sp = 0xF000; this.pc = 0x0100;
+        this.wz = 0; // Z80 internal address latch (MEMPTR)
         this.flags = { s: 0, z: 0, ac: 0, p: 0, cy: 0, n: 0, f3: 0, f5: 0 };
 
         this.parityTable = new Uint8Array(256);
@@ -685,6 +788,14 @@
         this.reset();
       }
 
+      setEnvironment(name,value) {
+        if (!/^[A-Z0-9_]+$/.test(name) || name.length >= 255) return 0xC0;
+        if (value.length >= 255) return 0xBF;
+        if (value) this.dos2Environment.set(name,value);
+        else this.dos2Environment.delete(name);
+        return 0;
+      }
+
       reset() {
         this.memory.fill(0);
         this.mapperRAM.fill(0);
@@ -700,18 +811,30 @@
         this.altA=0;this.altF=0x02;this.altBC=0;this.altDE=0;this.altHL=0;
         this.i=0;this.r=0;this.im=0;this.iff1=false;this.iff2=false;
         this.pc = 0x0100; this.dta = 0x0080;
+        this.wz = 0; // Z80 internal address latch (MEMPTR)
         this.halted = false; this.totalCycles = 0; this.hardwareTraceCount = 0; this.hardwareTraceEvents = [];
         this.diagnosticCounts.clear(); this.diagnosticLastPC = null; this.bdosCallPC = 0; this.cfOpenTraceRemaining = 0; this.cfIoctlTraceStarted = false; this.cfTcoHistory = []; this.cfTcoHandle = null;
         this.dos2Handles.clear(); this.dos2DeviceModes.clear(); this.dos2LastError=0; this.dos2Searches.clear(); this.dos2FibPaths.clear(); this.dos2WholePath=null;
         this.openWriteBuffers.clear(); this.dosSearch=[]; this.dosWaiting=null; this.dosResumeLine=false; this.dosInput=[];
 
-        this.memory[0x0000] = 0x00; // CP/M warm-boot entry; handled as DOS return in step()
+        // CP/M programs can redirect JP WBOOT at 0000h (e.g. SLR Z80ASM).
+        this.warmBootEntry = 0xF203;
+        this.memory[0] = 0xC3;
+        this.memory[1] = this.warmBootEntry & 255;
+        this.memory[2] = this.warmBootEntry >>> 8;
         this.memory[0x0005] = 0xC3; // JP F000H
         this.memory[0x0006] = 0x00;
         this.memory[0x0007] = 0xF0;
 
         this.memory[0xF000] = 0xD7; // RST 2 (BDOS Hook)
         this.memory[0xF001] = 0xC9; // RET
+
+        // MSX text screen work area read directly by DOS programs at startup.
+        this.memory[0xF3B0] = 80; // LINLEN
+        this.memory[0xF3B1] = 24; // CRTCNT
+        this.memory[0xF3DC] = 1;  // CSRY (one-based)
+        this.memory[0xF3DD] = 1;  // CSRX (one-based)
+        this.memory[0xF3DE] = 0;  // CNSDFG
 
         // Expose the DOS2 mapper extension in page 3.
         this.memory[0xFB20] |= 1; // HOKVLD bit 0: extended BIOS installed.
@@ -1018,6 +1141,7 @@
 
       // Z80 instruction extensions. Existing 8080/DOS instruction dispatch is retained.
       zFetch() { const v=this.memory[this.pc];this.pc=(this.pc+1)&65535;return v; }
+      zAbsoluteAddress() { const addr = this.zWord(); this.wz = (addr + 1) & 65535; return addr; }
       zWord() { const l=this.zFetch();return l|(this.zFetch()<<8); }
       zSigned(v) { return v&128?v-256:v; }
       zRead16(a) { this.diagnosticMemory("READ",a);this.diagnosticMemory("READ",a+1);return this.memory[a&65535]|(this.memory[(a+1)&65535]<<8); }
@@ -1026,6 +1150,7 @@
       zSetOverflowAdd(a,b,c,res) { this.flags.p=((~(a^b)&(a^res)&128)!==0)?1:0; }
       zSetOverflowSub(a,b,c,res) { this.flags.p=(((a^b)&(a^res)&128)!==0)?1:0; }
       zAdd16(a,b,carry=0,subtract=false) {
+      this.wz = (a + 1) & 0xFFFF;
         const v=subtract?a-b-carry:a+b+carry, r=v&65535;
         this.flags.ac=subtract?((a&4095)<((b&4095)+carry)?1:0):((a&4095)+(b&4095)+carry>4095?1:0);
         this.flags.cy=subtract?(v<0?1:0):(v>65535?1:0);
@@ -1051,6 +1176,7 @@
         this.setSZP(r);return r;
       }
       zCB(op,addr=null) {
+      if (addr !== null) this.wz = addr;
         const x=op>>6,y=(op>>3)&7,z=op&7;
         const v=addr===null?this.getReg(z):this.memory[addr];
         if(x===0) {
@@ -1062,13 +1188,15 @@
           this.flags.z=bit?0:1;this.flags.p=this.flags.z;
           this.flags.ac=1;this.flags.n=0;
           this.flags.s=(y===7&&bit)?1:0;
-          this.zSet35(addr===null?v:(addr>>8));
+          // BIT (HL) reads the previous latch, not H or the operand.
+          this.zSet35(addr !== null || z === 6 ? this.wz >>> 8 : v);
         } else {
           const r=x===2?(v&~(1<<y)):(v|(1<<y));
           if(addr!==null){this.memory[addr]=r;if(z!==6)this.setReg(z,r);}
           else this.setReg(z,r);
         }
       }
+      zRepeatBlock() { this.pc = (this.pc - 2) & 65535; this.wz = (this.pc + 1) & 65535; }
       zED(op) {
         // R800's extra multiply opcodes are dispatched ahead of standard Z80 ED.
         if([0xC1,0xC9,0xD1,0xD9].includes(op)) {
@@ -1078,6 +1206,7 @@
           this.execMULUW(this.getRP((op>>4)&3));return;
         }
         const y=(op>>3)&7,p=y>>1,q=y&1;
+        if ((op & 0xC6) === 0x40) this.wz = (this.getBC() + 1) & 65535; // IN/OUT (C)
         if((op&0xC7)===0x40) { // IN r,(C)
           const v=this.zPortIn(this.getBC());if(y!==6)this.setReg(y,v);
           const cy=this.flags.cy;this.setSZP(v);this.flags.cy=cy;this.flags.ac=0;this.flags.n=0;return;
@@ -1085,10 +1214,10 @@
         if((op&0xC7)===0x41) {this.zPortOut(this.getBC(),y===6?0:this.getReg(y));return;}
         if((op&0xCF)===0x42) {this.setHL(this.zAdd16(this.getHL(),this.getRP(p),this.flags.cy,true));return;}
         if((op&0xCF)===0x4A) {this.setHL(this.zAdd16(this.getHL(),this.getRP(p),this.flags.cy,false));return;}
-        if((op&0xCF)===0x43) {const a=this.zWord();this.zWrite16(a,this.getRP(p));return;}
-        if((op&0xCF)===0x4B) {const a=this.zWord();this.setRP(p,this.zRead16(a));return;}
+        if((op&0xCF)===0x43) {const a=this.zAbsoluteAddress();this.zWrite16(a,this.getRP(p));return;}
+        if((op&0xCF)===0x4B) {const a=this.zAbsoluteAddress();this.setRP(p,this.zRead16(a));return;}
         if((op&0xC7)===0x44) {const a=this.a;this.a=0;this.sub8(a,false);return;} // NEG
-        if((op&0xC7)===0x45) {this.pc=this.pop16();this.iff1=this.iff2;return;} // RETN / RETI
+        if((op&0xC7)===0x45) {this.wz=this.pc=this.pop16();this.iff1=this.iff2;return;} // RETN / RETI
         if((op&0xC7)===0x46) {this.im=([0,0,1,2,0,0,1,2])[y];return;}
         if(op===0x47){this.i=this.a;return;}
         if(op===0x4F){this.r=this.a;return;}
@@ -1099,6 +1228,7 @@
         }
         if(op===0x67||op===0x6F){ // RRD/RLD
           const addr=this.getHL(),v=this.memory[addr],a=this.a;
+          this.wz = (addr + 1) & 65535;
           if(op===0x67){this.memory[addr]=((a&15)<<4)|(v>>4);this.a=(a&240)|(v&15);}
           else{this.memory[addr]=((v<<4)&240)|(a&15);this.a=(a&240)|(v>>4);}
           const cy=this.flags.cy;this.setSZP(this.a);this.flags.cy=cy;this.flags.ac=0;this.flags.n=0;return;
@@ -1111,14 +1241,15 @@
             this.flags.ac=0;this.flags.n=0;this.flags.p=this.getBC()?1:0;
             const sum=(this.a+this.memory[(this.getHL()-dir)&65535])&255;
             this.flags.f3=(sum>>3)&1;this.flags.f5=(sum>>1)&1;
-            if(repeat&&this.getBC())this.pc=(this.pc-2)&65535;
+            if(repeat&&this.getBC())this.zRepeatBlock();
           } else if(group===1){ // CPI/CPD/CPIR/CPDR
             const a=this.a,b=this.memory[this.getHL()],v=(a-b)&255,cy=this.flags.cy;
             this.setHL((this.getHL()+dir)&65535);this.setBC((this.getBC()-1)&65535);
             this.zSetSZ(v);this.flags.ac=((a&15)<(b&15))?1:0;
             this.flags.n=1;this.flags.p=this.getBC()?1:0;this.flags.cy=cy;
             const adj=(v-this.flags.ac)&255;this.flags.f3=(adj>>3)&1;this.flags.f5=(adj>>1)&1;
-            if(repeat&&this.getBC()&&!this.flags.z)this.pc=(this.pc-2)&65535;
+            if(repeat&&this.getBC()&&!this.flags.z)this.zRepeatBlock();
+            else this.wz = (this.wz + dir) & 65535;
           } else { // INI/IND/INIR/INDR and OUTI/OUTD/OTIR/OTDR
             const oldHL=this.getHL();
             const oldBC=this.getBC();
@@ -1139,7 +1270,8 @@
             this.flags.cy=this.flags.ac;
             this.flags.p=this.parityTable[((k&7)^this.b)&255];
             this.flags.n=(value>>7)&1;
-            if(repeat&&this.b)this.pc=(this.pc-2)&65535;
+            if(repeat&&this.b)this.zRepeatBlock();
+            else this.wz = ((group === 2 ? oldBC : this.getBC()) + dir) & 65535;
           }
           return;
         }
@@ -1176,19 +1308,20 @@
         if(op===0xCB){const d=this.zSigned(this.zFetch());const cb=this.zFetch();this.zCB(cb,(this.zIndex(which)+d)&65535);return;}
         if(op===0xED){this.zED(this.zFetch());return;}
         let ix=this.zIndex(which), disp=null;
-        const addr=()=>{if(disp===null)disp=this.zSigned(this.zFetch());return(ix+disp)&65535;};
+        const addr=()=>{if(disp===null)disp=this.zSigned(this.zFetch());return this.wz=(ix+disp)&65535;};
         const get=(r)=>r===4?(ix>>8)&255:r===5?ix&255:r===6?this.memory[addr()]:this.getReg(r);
         const put=(r,v)=>{v&=255;if(r===4){ix=(ix&255)|(v<<8);this.zSetIndex(which,ix);}else if(r===5){ix=(ix&65280)|v;this.zSetIndex(which,ix);}else if(r===6)this.memory[addr()]=v;else this.setReg(r,v);};
         if(op===0x21){this.zSetIndex(which,this.zWord());return;}
-        if(op===0x22){this.zWrite16(this.zWord(),ix);return;}
-        if(op===0x2A){this.zSetIndex(which,this.zRead16(this.zWord()));return;}
+        if(op===0x22){this.zWrite16(this.zAbsoluteAddress(),ix);return;}
+        if(op===0x2A){this.zSetIndex(which,this.zRead16(this.zAbsoluteAddress()));return;}
         if(op===0x23||op===0x2B){this.zSetIndex(which,(ix+(op===0x23?1:-1))&65535);return;}
         if((op&0xCF)===0x09){const p=(op>>4)&3,v=p===2?ix:this.getRP(p),sum=ix+v;
+          this.wz = (ix + 1) & 65535;
           this.flags.cy=sum>65535?1:0;this.flags.ac=(((ix&4095)+(v&4095))>4095)?1:0;this.flags.n=0;this.zSet35((sum>>8)&255);
           this.zSetIndex(which,sum);return;}
         if(op===0xE1){this.zSetIndex(which,this.pop16());return;}
         if(op===0xE5){this.push16(ix);return;}
-        if(op===0xE3){const v=this.zRead16(this.sp);this.zWrite16(this.sp,ix);this.zSetIndex(which,v);return;}
+        if(op===0xE3){const v=this.zRead16(this.sp);this.zWrite16(this.sp,ix);this.wz=v;this.zSetIndex(which,v);return;}
         if(op===0xE9){this.pc=ix;return;}
         if(op===0xF9){this.sp=ix;return;}
         if((op&0xC7)===0x04){const r=(op>>3)&7;if(r>=4&&r<=6){const old=get(r),v=(old+1)&255;
@@ -1217,13 +1350,13 @@
         if(op===0xD9){let v=this.getBC();this.setBC(this.altBC);this.altBC=v;
           v=this.getDE();this.setDE(this.altDE);this.altDE=v;
           v=this.getHL();this.setHL(this.altHL);this.altHL=v;return true;}
-        if(op===0x10){const d=this.zSigned(this.zFetch());this.b=(this.b-1)&255;if(this.b)this.pc=(this.pc+d)&65535;return true;}
+        if(op===0x10){const d=this.zSigned(this.zFetch());this.b=(this.b-1)&255;if(this.b)this.wz=this.pc=(this.pc+d)&65535;return true;}
         if(op===0x18||op===0x20||op===0x28||op===0x30||op===0x38){const d=this.zSigned(this.zFetch());
-          if(op===0x18||this.testCond(({0x20:0,0x28:1,0x30:2,0x38:3})[op]))this.pc=(this.pc+d)&65535;return true;}
+          if(op===0x18||this.testCond(({0x20:0,0x28:1,0x30:2,0x38:3})[op]))this.wz=this.pc=(this.pc+d)&65535;return true;}
         if(op===0xF3){this.iff1=false;this.iff2=false;return true;}
         if(op===0xFB){this.iff1=true;this.iff2=true;return true;}
-        if(op===0xD3){const port=(this.a<<8)|this.zFetch();this.zPortOut(port,this.a);return true;}
-        if(op===0xDB){const port=(this.a<<8)|this.zFetch();this.a=this.zPortIn(port);return true;}
+        if(op===0xD3){const port=(this.a<<8)|this.zFetch();this.wz=(port&0xFF00)|((port+1)&255);this.zPortOut(port,this.a);return true;}
+        if(op===0xDB){const port=(this.a<<8)|this.zFetch();this.wz=(port+1)&65535;this.a=this.zPortIn(port);return true;}
         return false;
       }
 
@@ -1587,6 +1720,21 @@
         if(!state||state.index>=state.matches.length)return this.dos2Error(0xD7);
         const match=state.matches[state.index++];this.dos2Fib(ptr,match);this.dos2WholePath=match.fullPath;return this.dos2Error(0);
       }
+      closeDeletedCfStream(handle,path) {
+        // MSX-C CF 1.20p: the error path deletes the TCO but leaves its
+        // FILE active. Mirror its other cleanup path before fclose-all
+        // tries to append Ctrl-Z to a closed handle and reports disk full.
+        if (!path.endsWith('.TCO') || this.dosGet16(this.sp)!==0x05A6) return;
+        // Match the cleanup routine and HDELETE stub before touching guest RAM.
+        const cleanup=[0x2A,0xD9,0x05,0x01,0x08,0x00,0x09,0x7E,0x23,0x66,0x6F,0xCD,0xED,0x1B,0x21,0,0,0x22,0xD9,0x05];
+        const hdelete=[0x45,0x0E,0x52,0xC3,0x05,0x00];
+        if (!cleanup.every((v,i)=>this.dosGet8(0x0598+i)===v) ||
+            !hdelete.every((v,i)=>this.dosGet8(0x1BED+i)===v)) return;
+        const stream=this.dosGet16(0x05D9);
+        if (stream<0x013D || stream>=0x0185 || (stream-0x0119)%12!==0) return;
+        if (this.dosGet16(stream+8)===handle && (this.dosGet8(stream+1)&2))
+          this.dosPut8(stream+1,0);
+      }
       dos2Call(fn) {
         const pathFn=()=>this.dos2Path(this.getDE());
         let h=this.b, f=this.dos2Handle(h), entry, path, mode, size, count;
@@ -1650,7 +1798,14 @@
           }
           case 0x49: { // WRITE: HL=actual count
             size=this.getHL();const source=this.getDE();
-            if(h===1||h===2){for(let i=0;i<size;i++)this.term.printChar(this.dosGet8(source+i));return ok();}
+            if(h===1||h===2){
+              // CON consumes Ctrl-Z without a glyph. Keep HL and all file bytes intact.
+              for(let i=0;i<size;i++){
+                const ch=this.dosGet8(source+i);
+                if(ch!==0x1A)this.term.printChar(ch);
+              }
+              return ok();
+            }
             if(!f){this.setHL(0);return fail();}
             if(f.mode&1){this.setHL(0);return this.dos2Error(0xC6);}
             if(f.pos+size>16*1024*1024){this.setHL(0);return this.dos2Error(0xD4);}
@@ -1724,7 +1879,9 @@
             if(!f)return fail();
             if([...this.dos2Handles.values()].filter(x=>x.path===f.path&&x!==f).length)return this.dos2Error(0xCA);
             for(const [id,x] of this.dos2Handles)if(x===f)this.dos2Handles.delete(id);
-            this.disk.deleteEntry(f.path);renderVDiskList();return ok();
+            this.disk.deleteEntry(f.path);
+            this.closeDeletedCfStream(h,f.path);
+            renderVDiskList();return ok();
           }
           case 0x53: case 0x54: { // HRENAME / HMOVE
             if(!f)return fail();
@@ -1801,9 +1958,8 @@
           }
           case 0x6C: { // SENV
             const name=this.dos2ReadString(this.getHL()).toUpperCase(),value=this.dos2ReadString(this.getDE());
-            if(!name||/[^A-Z0-9_]/.test(name))return this.dos2Error(0xC0);
-            if(value.length>=255)return this.dos2Error(0xBF);
-            this.dos2Environment.delete(name);if(value)this.dos2Environment.set(name,value);return ok();
+            const error=this.setEnvironment(name,value);
+            return error ? this.dos2Error(error) : ok();
           }
           case 0x6D: { // FENV
             const entry=[...this.dos2Environment.keys()][this.getDE()-1]||'';
@@ -2370,6 +2526,12 @@
         }
       }
       step() {
+        // Execute the guest vector normally. Only the original WBOOT target exits.
+        if (this.pc === this.warmBootEntry) {
+          this.pc = 0x0100;
+          this.halted = true; // Stop the host execution loop so it shows the prompt.
+          return false;
+        }
         if (this.halted) return false;
         if (this.z80asmProbe) this.z80asmTraceStep();
         if (this.cfTcoHandle !== null) {
@@ -2428,13 +2590,6 @@
         if([0x000C,0x0014,0x001C,0x0024,0x0030].includes(this.pc)){
           this.handleSlotBIOS();return true;
         }
-        // RET to 0000H means return to DOS, not execute a HALT instruction.
-        // Keep registers and memory intact; prepare PC for the next COM program.
-        if (this.pc === 0x0000) {
-          this.pc = 0x0100;
-          this.halted = true; // Stop the host execution loop so it shows the prompt.
-          return false;
-        }
 
         if (this.pc === 0xF000 || this.pc === 0x0005) {
           this.bdosCallPC = this.pc;
@@ -2454,11 +2609,13 @@
           this.traceHardware('SLOT-WRITE', `ADDR=FFFF VALUE=${this.diagHex(this.a,2)} OP=${this.diagHex(op,2)}`);
         if(op===0x32 && this.memory[(this.pc+1)&65535]===0xFF && this.memory[(this.pc+2)&65535]===0xFF) {
           this.secondarySlots=this.a&255;
+          this.wz = this.a << 8;
           this.traceHardware('SECONDARY-SLOT',`WRITE=${this.diagHex(this.secondarySlots,2)}`);
           this.pc=(this.pc+3)&65535;this.totalCycles++;return true;
         }
         if(op===0x3A && this.memory[(this.pc+1)&65535]===0xFF && this.memory[(this.pc+2)&65535]===0xFF) {
           this.a=(~this.secondarySlots)&255;
+          this.wz = 0;
           this.pc=(this.pc+3)&65535;this.totalCycles++;return true;
         }
         this.pc = (this.pc + 1) & 0xFFFF;
@@ -2483,6 +2640,7 @@
               const hl = this.getHL();
               const val = this.getRP(p);
               const res = hl + val;
+              this.wz = (hl + 1) & 65535;
               this.flags.cy = (res > 0xFFFF) ? 1 : 0;
               this.flags.ac = (((hl & 0x0FFF) + (val & 0x0FFF)) > 0x0FFF) ? 1 : 0;
               this.flags.n = 0;
@@ -2491,34 +2649,18 @@
             }
           }
           else if (z === 2) {
-            if (q === 0) {
-              if (p === 0) this.memory[this.getBC()] = this.a;
-              else if (p === 1) this.memory[this.getDE()] = this.a;
-              else if (p === 2) {
-                const lo = this.memory[this.pc++];
-                const hi = this.memory[this.pc++];
-                const addr = (hi << 8) | lo;
-                this.memory[addr] = this.l;
-                this.memory[(addr + 1) & 0xFFFF] = this.h;
-              } else {
-                const lo = this.memory[this.pc++];
-                const hi = this.memory[this.pc++];
-                this.memory[(hi << 8) | lo] = this.a;
-              }
+            const addr = p === 0 ? this.getBC() : p === 1 ? this.getDE() : this.zWord();
+            if (p === 2) {
+              this.wz = (addr + 1) & 65535;
+              if (q) this.setHL(this.zRead16(addr));
+              else this.zWrite16(addr, this.getHL());
+            } else if (q) {
+              this.wz = (addr + 1) & 65535;
+              this.a = this.memory[addr];
             } else {
-              if (p === 0) this.a = this.memory[this.getBC()];
-              else if (p === 1) this.a = this.memory[this.getDE()];
-              else if (p === 2) {
-                const lo = this.memory[this.pc++];
-                const hi = this.memory[this.pc++];
-                const addr = (hi << 8) | lo;
-                this.l = this.memory[addr];
-                this.h = this.memory[(addr + 1) & 0xFFFF];
-              } else {
-                const lo = this.memory[this.pc++];
-                const hi = this.memory[this.pc++];
-                this.a = this.memory[(hi << 8) | lo];
-              }
+              // LD (BC/DE/nn),A increments only the low byte.
+              this.wz = (this.a << 8) | ((addr + 1) & 255);
+              this.memory[addr] = this.a;
             }
           }
           else if (z === 3) {
@@ -2570,26 +2712,34 @@
                 this.flags.cy = cy;this.flags.ac=0;this.flags.n=0;this.zSet35(this.a);
                 break;
               }
-              case 4: { // DAA (Z80/R800: N distinguishes decimal add/subtract)
+        case 4: { // DAA
                 const before = this.a;
                 const oldH = this.flags.ac;
                 const oldC = this.flags.cy;
+            
                 let adjust = 0;
                 let carry = oldC;
-                if (!this.flags.n) {
-                  if (oldH || (before & 0x0F) > 9) adjust |= 0x06;
-                  if (oldC || before > 0x99) { adjust |= 0x60; carry = 1; }
-                  this.a = (before + adjust) & 0xFF;
-                } else {
-                  if (oldH) adjust |= 0x06;
-                  if (oldC) adjust |= 0x60;
-                  this.a = (before - adjust) & 0xFF;
+            
+                if (oldH || (before & 0x0F) > 9) {
+                    adjust |= 0x06;
                 }
-                this.flags.ac = ((before ^ this.a ^ adjust) & 0x10) ? 1 : 0;
+            
+                if (oldC || before > 0x99) {
+                    adjust |= 0x60;
+                    carry = 1;
+                }
+            
+                this.a = this.flags.n
+                    ? (before - adjust) & 0xFF
+                    : (before + adjust) & 0xFF;
+            
+                this.flags.ac =
+                    ((before ^ this.a) & 0x10) ? 1 : 0;
+            
                 this.flags.cy = carry;
-                this.setSZP(this.a); // Parity after DAA, not arithmetic overflow
+                this.setSZP(this.a);
                 break;
-              }
+            }
               case 5: this.a = (~this.a) & 0xFF; this.flags.ac = 1; this.flags.n = 1; this.zSet35(this.a); break;
               case 6: this.flags.cy = 1; this.flags.ac = 0; this.flags.n = 0; this.zSet35(this.a); break;
               case 7: this.flags.ac = this.flags.cy; this.flags.cy ^= 1; this.flags.n = 0; this.zSet35(this.a); break;
@@ -2615,29 +2765,27 @@
         }
         else if (x === 3) {
           if (z === 0) {
-            if (this.testCond(y)) this.pc = this.pop16();
+            if (this.testCond(y)) this.wz = this.pc = this.pop16();
           }
           else if (z === 1) {
             if (q === 0) {
               if (p === 3) this.setPSW(this.pop16());
               else this.setRP(p, this.pop16());
             } else {
-              if (p === 0) this.pc = this.pop16();
+              if (p === 0) this.wz = this.pc = this.pop16();
               else if (p === 2) this.pc = this.getHL();
               else if (p === 3) this.sp = this.getHL();
             }
           }
           else if (z === 2) {
-            const lo = this.memory[this.pc++];
-            const hi = this.memory[this.pc++];
-            if (this.testCond(y)) this.pc = (hi << 8) | lo;
+            this.wz = this.zWord();
+            if (this.testCond(y)) this.pc = this.wz;
           }
           else if (z === 3) {
             switch (y) {
               case 0: {
-                const lo = this.memory[this.pc++];
-                const hi = this.memory[this.pc++];
-                this.pc = (hi << 8) | lo;
+                this.wz = this.zWord();
+                this.pc = this.wz;
                 break;
               }
               case 2: this.pc++; break;
@@ -2648,6 +2796,7 @@
                 this.memory[this.sp] = this.l;
                 this.memory[(this.sp + 1) & 0xFFFF] = this.h;
                 this.l = lo; this.h = hi;
+                this.wz = this.getHL();
                 break;
               }
               case 5: {
@@ -2660,11 +2809,10 @@
             }
           }
           else if (z === 4) {
-            const lo = this.memory[this.pc++];
-            const hi = this.memory[this.pc++];
+            this.wz = this.zWord();
             if (this.testCond(y)) {
               this.push16(this.pc);
-              this.pc = (hi << 8) | lo;
+              this.pc = this.wz;
             }
           }
           else if (z === 5) {
@@ -2672,10 +2820,9 @@
               if (p === 3) this.push16(this.getPSW());
               else this.push16(this.getRP(p));
             } else if (p === 0) {
-              const lo = this.memory[this.pc++];
-              const hi = this.memory[this.pc++];
+              this.wz = this.zWord();
               this.push16(this.pc);
-              this.pc = (hi << 8) | lo;
+              this.pc = this.wz;
             }
           }
           else if (z === 6) {
@@ -2695,7 +2842,7 @@
             if (op === 0xD7) {this.bdosCallPC=(this.pc-1)&65535;this.handleBDOS();}
             else {
               this.push16(this.pc);
-              this.pc = y * 8;
+              this.wz = this.pc = y * 8;
             }
           }
         }
@@ -2763,14 +2910,18 @@
     const dropZone = document.getElementById("dropZone");
     const traceEl = document.getElementById("traceLog");
 
-    async function copyTraceLog() {
-      const content = traceEl.textContent;
+    function copyTraceLog() {
+      return copyText(traceEl.textContent);
+    }
+
+    async function copyText(content) {
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(content);
           return;
         }
       } catch (_) { /* Fall back for file: URLs or denied permissions. */ }
+      const previousFocus = document.activeElement;
       const tmp = document.createElement("textarea");
       tmp.value = content;
       tmp.setAttribute("readonly", "");
@@ -2780,7 +2931,8 @@
       tmp.select();
       const copied = document.execCommand("copy");
       tmp.remove();
-      if (!copied) alert("Unable to copy log. Check clipboard permissions.");
+      previousFocus?.focus({preventScroll:true});
+      if (!copied) alert("コピーできませんでした。クリップボードの権限を確認してください。");
     }
 
     function addTrace(msg) {
@@ -2796,6 +2948,12 @@
     let comProgramActive = false;
 
     function abortExecution() {
+      if (terminal.batch) {
+        terminal.batch.cancelled = true;
+        terminal.inputMode = "shell";
+        terminal.currentInput = "";
+        terminal.batch.resume?.();
+      }
       monitorRunId++;
       abortRequested = true; comProgramActive = false; vm.halted = true;
       terminal.print("\r\n[Aborted]\r\n");
@@ -2898,90 +3056,198 @@
     }
 
 
-    // vi subset uses the same virtual disk as the shell; no emulator/BDOS hooks.
+    // vi editor: offsets refer to LF-normalized text, including marks.
     const vi = {
-      open:false, path:null, original:null, dirty:false, mode:'NORMAL', ending:'\r\n',
-      suffix:new Uint8Array(0), find:null, pendingFind:null, pendingOperator:null, yank:null, search:null, searchReverse:false,
+      open:false, number:false, tabstop:4, marks:new Map(), fileMarks:new Map(), globalMarks:new Map(),
       overlay:document.getElementById('viOverlay'), area:document.getElementById('viText'),
       status:document.getElementById('viStatus'), command:document.getElementById('viCommand'),
-      header:document.getElementById('viHeader')
+      gutter:document.getElementById('viNumbers'), header:document.getElementById('viHeader')
     };
-    function viInfo(message='') {
-      if (!vi.open) return;
-      const before=vi.area.value.slice(0,vi.area.selectionStart);
-      const row=before.split('\n').length, col=before.length-before.lastIndexOf('\n');
-      vi.status.textContent=`${vi.mode} | ${row}:${col} | ${vi.dirty?'[modified]':'[saved]'}${message?' | '+message:''}`;
+    const viTextValue=()=>vi.area.value;
+    const viPos=()=>vi.area.selectionStart;
+    const viRow=(p=viPos())=>viTextValue().slice(0,p).split('\n').length;
+    const viRows=()=>viTextValue().split('\n').length;
+    function viLine(row=viRow()){
+      const s=viTextValue();
+      let start=0;
+      for(let i=1;i<row;i++){
+        const n=s.indexOf('\n',start);
+        if(n<0)break;
+        start=n+1;
+      }
+      const n=s.indexOf('\n',start),end=n<0?s.length:n;
+      const indent=s.slice(start,end).search(/\S/);
+      return {start,end,last:Math.max(start,end-1),first:start+Math.max(0,indent)};
     }
-    function viCursor(at) {
-      const p=Math.max(0,Math.min(vi.area.value.length,at));
-      // Highlight the character in NORMAL mode, while INSERT keeps a thin caret.
-      const end=vi.mode==='NORMAL' && p<vi.area.value.length && vi.area.value[p]!=='\n' ? p+1 : p;
-      vi.area.setSelectionRange(p,end);viInfo();
-    }
-    function viMove(key) {
-      const value=vi.area.value, pos=vi.area.selectionStart;
-      const start=value.lastIndexOf('\n',pos-1)+1;
-      const end=value.indexOf('\n',start);const limit=end<0?value.length:end;
-      if(key==='h'||key==='ArrowLeft') viCursor(Math.max(start,pos-1));
-      if(key==='l'||key==='ArrowRight') viCursor(Math.min(limit,pos+1));
-      if(key==='j'||key==='ArrowDown'||key==='k'||key==='ArrowUp') {
-        const targetStart=(key==='j'||key==='ArrowDown')?limit+1:value.lastIndexOf('\n',Math.max(0,start-2))+1;
-        if((key==='j'||key==='ArrowDown')&&limit===value.length)return;
-        if((key==='k'||key==='ArrowUp')&&start===0)return;
-        const targetEnd=value.indexOf('\n',targetStart);
-        viCursor(Math.min(targetStart+pos-start,targetEnd<0?value.length:targetEnd));
+    function viInfo(message=''){
+      if(!vi.open)return;
+      const row=viRow(),col=viPos()-viLine(row).start+1;
+      vi.status.textContent=[vi.mode,row+':'+col,vi.ending==='\n'?'[LF]':'[CRLF]',vi.dirty?'[modified]':'[saved]',message||vi.keys].filter(Boolean).join('  |  ');
+      vi.gutter.hidden=!vi.number;
+      if(vi.number){
+        const n=viRows();
+        if(vi.lineCount!==n){
+          vi.lineCount=n;
+          vi.gutter.textContent=Array.from({length:n},(_,i)=>i+1).join('\n');
+        }
+        vi.gutter.scrollTop=vi.area.scrollTop;
       }
     }
-    function viInsertLine(before) {
-      const value=vi.area.value,pos=vi.area.selectionStart;
-      const start=value.lastIndexOf('\n',pos-1)+1;
-      const end=value.indexOf('\n',start);
-      const at=before?start:(end<0?value.length:end);
-      const insert=before?'\n':(end<0?'\n':'\n');
-      // O inserts an empty line before current; o inserts one after it.
-      vi.area.value=value.slice(0,at)+insert+value.slice(at);
-      vi.dirty=true;vi.mode='INSERT';
-      viCursor(before?start:(at+1));
+    function viCursor(p,msg=''){
+      const s=viTextValue();
+      p=Math.max(0,Math.min(p,s.length));
+      const normal=vi.mode==='NORMAL';
+      if(normal && p && (p===s.length||s[p]==='\n') && s[p-1]!=='\n')p--;
+      const end=normal&&p<s.length&&s[p]!=='\n'?p+1:p;
+      vi.blockCursor=normal && end>p ? p : null;
+      vi.area.setSelectionRange(p,end);
+      const a=vi.area, y=(viRow()-1)*22.5;
+      if(y<a.scrollTop)a.scrollTop=y;
+      else if(y+46.5>a.scrollTop+a.clientHeight)a.scrollTop=y+46.5-a.clientHeight;
+      const prefix=s.slice(p?s.lastIndexOf('\n',p-1)+1:0,p);
+      let cells=0;
+      for(const ch of prefix)cells+=ch==='\t'?vi.tabstop-cells%vi.tabstop:ch.charCodeAt(0)>255?2:1;
+      const x=cells*vi.cellWidth;
+      if(x<a.scrollLeft)a.scrollLeft=x;
+      else if(x+36>a.scrollLeft+a.clientWidth)a.scrollLeft=x+36-a.clientWidth;
+      viInfo(msg);
     }
-    function viFindChar(ch,reverse=false) {
-      const text=vi.area.value, pos=vi.area.selectionStart;
-      const start=text.lastIndexOf('\n',pos-1)+1;
-      const next=text.indexOf('\n',pos);const end=next<0?text.length:next;
-      if(reverse){const k=text.lastIndexOf(ch,pos-1);if(k>=start)viCursor(k);}
-      else{const k=text.indexOf(ch,pos+1);if(k>=0&&k<end)viCursor(k);}
+    function viSnapshot(){return {text:viTextValue(),pos:viPos(),marks:new Map(vi.marks),eol:vi.eol};}
+    function viCheckpoint(){
+      vi.undo.push(viSnapshot());
+      if(vi.undo.length>100)vi.undo.shift();
+      vi.redo=[];
     }
-    function viLineRange() {
-      const text=vi.area.value, pos=vi.area.selectionStart;
-      const start=text.lastIndexOf('\n',pos-1)+1;
-      const lineEnd=text.indexOf('\n',start);
-      return {start,end:lineEnd<0?text.length:lineEnd,after:lineEnd<0?text.length:lineEnd+1};
+    function viUndo(back){
+      const from=back?vi.undo:vi.redo,to=back?vi.redo:vi.undo;
+      if(!from.length)return viInfo('No more changes');
+      to.push(viSnapshot());
+      const state=from.pop();
+      vi.area.value=state.text;vi.marks=state.marks;vi.eol=state.eol;
+      viChanged();viCursor(state.pos);
     }
-    function viYankLine(remove=false) {
-      const r=viLineRange(), value=vi.area.value;
-      vi.yank=value.slice(r.start,r.end); // one complete line, excluding separator
-      if(remove) {
-        if(r.after<value.length || r.after>r.end) {
-          vi.area.value=value.slice(0,r.start)+value.slice(r.after);
-        } else if(r.start>0) {
-          vi.area.value=value.slice(0,r.start-1);
-        } else {
-          vi.area.value='';
+    function viChanged(){
+      vi.previous=viTextValue();
+      vi.dirty=vi.previous!==vi.saved||vi.ending!==vi.savedEnding||vi.eol!==vi.savedEol;
+    }
+    function viAdjust(start,end,len){
+      for(const [name,pos] of vi.marks){
+        if(pos>=end)vi.marks.set(name,pos+len-(end-start));
+        else if(pos>=start)vi.marks.set(name,start);
+      }
+    }
+    function viReplace(start,end,text){
+      viAdjust(start,end,text.length);
+      vi.area.setRangeText(text,start,end,'end');viChanged();
+    }
+    function viInsert(p){
+      viCheckpoint();vi.mode='INSERT';viCursor(p);
+    }
+    function viNormal(){
+      vi.keys='';vi.mode='NORMAL';
+      vi.command.style.display='none';vi.area.focus();
+    }
+    function viRange(op,lo,hi,lines){
+      const s=viTextValue();
+      if(lines){
+        const first=Math.min(lo,hi),last=Math.max(lo,hi);
+        lo=viLine(first).start;hi=viLine(last).end;
+        vi.yank={lines:true,text:s.slice(lo,hi)};
+        if(op==='y')return viCursor(lo,(last-first+1)+' line(s) yanked');
+        viCheckpoint();
+        if(hi<s.length)hi++;
+        else if(lo>0)lo--;
+        else vi.eol=false;
+        viReplace(lo,hi,'');
+        viCursor(viLine(Math.min(first,viRows())).first);
+      }else{
+        if(hi<=lo)return;
+        vi.yank={lines:false,text:s.slice(lo,hi)};
+        if(op==='y')return viCursor(lo,'Yanked');
+        viCheckpoint();viReplace(lo,hi,'');viCursor(lo);
+      }
+    }
+    function viPut(before,n){
+      if(!vi.yank)return viInfo('Nothing to paste');
+      const {text,lines}=vi.yank,r=viLine();
+      if((text.length+1)*n>16000000)return viInfo('Paste too large');
+      viCheckpoint();
+      if(lines){
+        const p=before?r.start:r.end;
+        const body=Array(n).fill(text).join('\n');
+        if(!viTextValue()&&!vi.eol)viReplace(0,0,body);
+        else viReplace(p,p,before?body+'\n':'\n'+body);
+        viCursor(viLine(viRow(Math.min(viTextValue().length,p+(before?0:1)))).first);
+      }else{
+        const p=Math.min(r.end,viPos()+(before?0:1));
+        viReplace(p,p,text.repeat(n));viCursor(p+n*text.length-1);
+      }
+    }
+    function viMark(name){
+      if(!vi.marks.has(name))throw Error('Mark not set: '+name);
+      return Math.min(viTextValue().length,vi.marks.get(name));
+    }
+    function viRemember(){
+      if(vi.open&&vi.path)vi.fileMarks.set(vi.path,new Map(vi.marks));
+    }
+    function viJump(key){
+      const path=vi.globalMarks.get(key[1]);
+      if(path&&path!==vi.path){
+        if(vi.dirty)return viInfo('Save changes before switching files');
+        if(!vDisk.getEntry(path)||!viOpen(path))return viInfo('Cannot open '+path);
+      }
+      viMotion('',key);
+    }
+    function viMotion(op,key,count){
+      const p=viPos(),row=viRow(),r=viLine(row),n=count||1,s=viTextValue();
+      let target=row,at=p,linewise=false,inclusive=false;
+      switch(key){
+        case 'G':case 'gg':target=count||(key==='G'?viRows():1);linewise=true;break;
+        case 'j':case 'k':target=row+(key==='j'?n:-n);linewise=true;break;
+        case 'd':case 'y':if(key!==op)return;target=row+n-1;linewise=true;break;
+        case '0':at=r.start;break;
+        case '^':at=r.first;break;
+        case '$':at=viLine(Math.min(viRows(),row+n-1)).end;break;
+        case 'h':at=Math.max(r.start,p-n);break;
+        case 'l':at=Math.min(r.end,p+n);break;
+        case 'w':case 'W':case 'b':case 'B':{
+          const kind=c=>/\s/.test(c)?0:key===key.toUpperCase()||/\w/.test(c)?1:2;
+          for(let i=0;i<n;i++){
+            if(key.toLowerCase()==='w'){
+              if(at>=s.length)break;
+              const k=kind(s[at]);
+              while(at<s.length&&kind(s[at])===k)at++;
+              while(at<s.length&&!kind(s[at]))at++;
+            }else{
+              if(!at)break;
+              while(at&&!kind(s[at-1]))at--;
+              if(at){const k=kind(s[at-1]);while(at&&kind(s[at-1])===k)at--;}
+            }
+          }
+          break;
         }
-        vi.dirty=true;
-        viCursor(Math.min(r.start,vi.area.value.length));
-      } else viInfo('1 line yanked');
+        default:
+          if(key[0]==="'"){target=viRow(viMark(key[1]));linewise=true;}
+          else if(key[0]==='\x60')at=viMark(key[1]);
+          else if(key[0]==='f'||key[0]==='F'){
+            vi.find=key;
+            for(let i=0;i<n;i++){
+              at=key[0]==='f'?s.indexOf(key[1],at+1):at?s.lastIndexOf(key[1],at-1):-1;
+              if(at<r.start||at>=r.end)return viInfo('Character not found');
+            }
+            inclusive=true;
+          }else return viInfo('Unknown motion: '+key);
+      }
+      if(linewise){
+        target=Math.max(1,Math.min(viRows(),target));
+        if(op)return viRange(op,row,target,true);
+        const dest=viLine(target);
+        at=key==='j'||key==='k'?Math.min(dest.last,dest.start+p-r.start):dest.first;
+      }
+      if(op)viRange(op,Math.min(p,at),Math.max(p,at)+(inclusive?1:0),false);
+      else viCursor(at);
     }
-    function viPasteLine(before) {
-      if(vi.yank===null) {viInfo('Nothing to paste');return;}
-      const value=vi.area.value, r=viLineRange();
-      let insertAt, payload;
-      if(before) {insertAt=r.start;payload=vi.yank+'\n';}
-      else if(r.after>r.end) {insertAt=r.after;payload=vi.yank+'\n';}
-      else {insertAt=value.length;payload=(value.length?'\n':'')+vi.yank;}
-      vi.area.value=value.slice(0,insertAt)+payload+value.slice(insertAt);
-      vi.dirty=true;
-      viCursor(before?insertAt:insertAt+(payload[0]==='\n'?1:0));
-    }
+
     function viSearch(text, reverse=false, repeat=false) {
       const query=text || vi.search;
       if(!query) {viInfo('Empty search');return;}
@@ -3000,7 +3266,7 @@
       else viInfo('Pattern not found: '+query);
     }
     function viOpen(path) {
-      const existing=vDisk.getEntry(path);
+      const existing=path?vDisk.getEntry(path):null;
       if(existing?.isDir) return false;
       const data=existing?existing.data:new Uint8Array(0);
       if(data.includes(0)) {terminal.print('vi: binary file not supported\r\n');return false;}
@@ -3010,86 +3276,511 @@
       const eof=data.indexOf(0x1A);
       const visible=eof<0?data:data.subarray(0,eof);
       try{content=decoder.decode(visible);}catch(e){terminal.print('vi: invalid text before EOF\r\n');return false;}
-      vi.open=true;vi.path=path;vi.original=existing;vi.dirty=false;vi.mode='NORMAL';vi.find=null;vi.pendingFind=null;vi.pendingOperator=null;vi.yank=null;vi.search=null;vi.searchReverse=false;
-      vi.ending=content.includes('\r\n')?'\r\n':'\n';
+      viRemember();
+      Object.assign(vi,{open:true,path,original:existing,dirty:false,mode:'NORMAL',find:null,keys:'',search:null,searchReverse:false,undo:[],redo:[],marks:new Map(vi.fileMarks.get(path)),lineCount:0});
+      vi.ending=!existing||content.includes('\r\n')?'\r\n':'\n';
+      vi.eol=content.endsWith('\n');
+      const ruler=document.createElement('canvas').getContext('2d');
+      ruler.font='15px Consolas,monospace';vi.cellWidth=ruler.measureText('0').width;
       vi.suffix=eof<0?new Uint8Array(0):data.slice(eof);
-      vi.area.value=content.replace(/\r\n/g,'\n');vi.area.readOnly=false;
+      vi.area.value=content.replace(/\r\n/g,'\n').replace(/\n$/,'');
+      vi.previous=vi.saved=viTextValue();vi.savedEnding=vi.ending;vi.savedEol=vi.eol;
       vi.overlay.classList.add('vi-open');vi.command.style.display='none';
-      vi.header.textContent='vi  A:'+path.replace(/\//g,'\\')+(existing?'':'  [New File]');
+      viHeader();
       viCursor(0);vi.area.focus();return true;
     }
     function viClose() {
-      vi.open=false;vi.overlay.classList.remove('vi-open');vi.command.style.display='none';
+      viRemember();vi.open=false;vi.overlay.classList.remove('vi-open');vi.command.style.display='none';
       vi.mode='NORMAL';termScreen.focus();
     }
-    async function viSave() {
-      const parent=shellParent(vi.path);
+    function viHeader(){
+      vi.header.textContent='vi  '+(vi.path?'A:'+vi.path.replace(/\//g,'\\')+(vi.original?'':'  [New File]'):'[No Name]');
+    }
+    function viFilePath(name){
+      const path=shellPath(name);
+      if(!path||path==='/'||/[\\/]$|[?*<>"|\x00-\x1f]|\s|(?:^|[\\/])\.{1,2}$/.test(name)||path.includes(':'))
+        throw Error('Invalid filename');
+      if(!shellDirectoryExists(shellParent(path).dir))throw Error('Directory not found');
+      if(vDisk.getEntry(path)?.isDir)throw Error('Path is a directory');
+      return path;
+    }
+    function viName(path){
+      if(path!==vi.path){
+        for(const k of vi.marks.keys())if(/[A-Z]/.test(k))vi.globalMarks.set(k,path);
+        vi.path=path;vi.original=null;
+      }
+      viHeader();
+    }
+    function viFileInfo(){
+      const row=viRow(),total=viRows();
+      viInfo((vi.path?'A:'+vi.path.replace(/\//g,'\\'):'[No Name]')+
+        '  line '+row+' of '+total+'  '+Math.floor(row*100/total)+'%');
+    }
+    function viSubstitute(args,lo,hi){
+      let i=0;
+      const delim=args[i++];
+      function field(required){
+        let out='';
+        while(i<args.length){
+          const c=args[i++];
+          if(c===delim)return out;
+          if(c==='\\'&&i<args.length){
+            const next=args[i++];
+            out+=next===delim?next:'\\'+next;
+          }else out+=c;
+        }
+        if(required)throw Error('Missing delimiter');
+        return out;
+      }
+      const pattern=field(true)||vi.search,replacement=field(false),flags=args.slice(i);
+      if(!pattern)throw Error('No previous pattern');
+      if(!/^(?:gi?|ig?)?$/.test(flags))throw Error('Use g or i flags');
+      const re=new RegExp(pattern,flags);
+      const source=viTextValue(),lines=source.split('\n');
+      let start=viLine(lo).start,changed=0,total=0,last=lo,offset=0;
+      const marks=new Map(vi.marks);
+      for(let row=lo;row<=hi;row++){
+        const old=lines[row-1],before=total;
+        lines[row-1]=old.replace(re,(match,...args)=>{
+          if(typeof args.at(-1)==='object')args.pop();
+          args.pop();
+          const at=start+args.pop();
+          const text=replacement.replace(/\\(.)|&/g,(token,c)=>{
+            if(token==='&')return match;
+            if(c==='0')return match;
+            if(/[1-9]/.test(c))return args[Number(c)-1]??'';
+            return c==='t'?'\t':c;
+          });
+          for(const [name,p] of vi.marks){
+            if(p>=at+match.length)marks.set(name,marks.get(name)+text.length-match.length);
+            else if(p>=at)marks.set(name,at+offset);
+          }
+          total++;offset+=text.length-match.length;
+          return text;
+        });
+        if(total>before){changed++;last=row;}
+        start+=old.length+1;
+      }
+      if(!total)return viInfo('Pattern not found: '+pattern);
+      viCheckpoint();vi.search=pattern;vi.searchReverse=false;
+      vi.marks=marks;vi.area.value=lines.join('\n');viChanged();
+      viCursor(viLine(last).first,total+' substitution(s) on '+changed+' line(s)');
+    }
+    async function viSave(name,force) {
+      const path=name?viFilePath(name):vi.path;
+      if(!path){viInfo('E32: No file name — :w filename');return false;}
+      const current=path===vi.path,existing=vDisk.getEntry(path);
+      if(existing?.isDir){viInfo('Path is a directory');return false;}
+      if(existing&&!force&&(!current||!vi.original)){viInfo('File exists — use :w! to overwrite');return false;}
+      const parent=shellParent(path);
       if(!shellDirectoryExists(parent.dir)) {viInfo('Directory not found');return false;}
       // Preserve the existing Ctrl-Z trailer, if any. New files receive one.
-      const text=vi.area.value.replace(/\n/g,vi.ending);
+      const text=(viTextValue()+(vi.eol?'\n':'')).replace(/\n/g,vi.ending);
       const contents=new TextEncoder().encode(text);
       const tail=vi.suffix.length?vi.suffix:Uint8Array.of(0x1A);
       const bytes=new Uint8Array(contents.length+tail.length);
       bytes.set(contents);bytes.set(tail,contents.length);
       try {
         await vDisk.putFileInDir(parent.dir,parent.name,bytes);
-        vi.original=vDisk.getEntry(vi.path);vi.suffix=tail;
-        vi.dirty=false;renderVDiskList();viInfo('Written '+bytes.length+' bytes');return true;
+        if(!vi.path||current){
+          viName(path);vi.original=vDisk.getEntry(path);vi.suffix=tail;
+          vi.saved=viTextValue();vi.savedEnding=vi.ending;vi.savedEol=vi.eol;viChanged();viHeader();
+        }
+        renderVDiskList();viInfo('Written '+path+' ('+bytes.length+' bytes)');return true;
       } catch(e){viInfo('Write error: '+e.message);return false;}
     }
-    vi.area.addEventListener('input',()=>{if(vi.mode==='INSERT'){vi.dirty=true;viInfo();}});
-    vi.area.addEventListener('click',()=>viInfo());
-    vi.area.addEventListener('keydown',e=>{
-      if(!vi.open)return;
-      if(e.key==='Escape'){
-        e.preventDefault();vi.mode='NORMAL';vi.pendingFind=null;vi.pendingOperator=null;viCursor(vi.area.selectionStart);return;
+
+    function viOptions(arg){
+      const format=()=>vi.ending==='\n'?'unix':'dos';
+      const state=()=>[vi.number?'number':'nonumber','fileformat='+format(),'tabstop='+vi.tabstop].join('   ');
+      if(!arg||/^a(ll?)?$/.test(arg))return viInfo(state());
+      for(const token of arg.split(/\s+/)){
+        const m=/^([a-z]+)(\?|=(.+))?$/.exec(token);
+        if(!m)throw Error('Invalid option: '+token);
+        let [,name,suffix,value]=m;
+        if(name==='no'&&!suffix)throw Error('Use nonumber');
+        let no=name.startsWith('no');
+        if(no)name=name.slice(2);
+        const opts=['number','fileformat','tabstop'].filter(k=>k.startsWith(name)||({fileformat:'ff',tabstop:'ts'})[k]===name);
+        if(opts.length!==1)throw Error('Unknown option: '+name);
+        if(suffix==='?')continue;
+        if(opts[0]==='number'&&!suffix)vi.number=!no;
+        else if(!no&&opts[0]==='fileformat'&&['unix','dos'].includes(value)){
+          vi.ending=value==='dos'?'\r\n':'\n';viChanged();
+        }else if(!no&&opts[0]==='tabstop'&&/^\d+$/.test(value)&&+value>=1&&+value<=64){
+          vi.tabstop=+value;vi.area.style.tabSize=value;
+        }else throw Error('Invalid option: '+token);
       }
-      if(vi.mode==='INSERT')return;
-      e.preventDefault();
-      if(vi.pendingOperator){
-        const op=vi.pendingOperator;vi.pendingOperator=null;
-        if(e.key===op){viYankLine(op==='d');return;}
-        viInfo('Cancelled '+op);return;
+      viInfo(state());
+    }
+    function viAddress(token,dot){
+      let n=token==='.'?dot:token==='$'?viRows():token[0]==="'"?viRow(viMark(token[1])):Number(token);
+      if(n<1||n>viRows())throw Error('Invalid line: '+n);
+      return n;
+    }
+    const viHelpPages={
+      commands:[
+        ['ヘルプ',[
+          [':help / :h','この一覧を開く。上のボタンでも項目を切り替えられます。'],
+          [':h set / :h mark / :h range','設定、マーク、範囲指定の詳細を表示'],
+          ['j / k　PgDn / PgUp','説明を上下にスクロール。g / G で先頭・末尾へ'],
+          ['Esc / q','ヘルプを閉じて編集に戻る']]],
+        ['入力',[
+          ['i / I','カーソル位置から挿入／行の最初の空白以外の文字の前に挿入'],
+          ['a / A','カーソルの後ろ／行末に追加'],
+          ['o / O','下／上に空行を作って入力'],
+          ['Tab / Esc','挿入中にタブ文字を入力／ノーマルモードに戻る']]],
+        ['移動と検索',[
+          ['h j k l / 矢印','左・下・上・右へ移動。例：5j で5行下へ'],
+          ['0 / ^ / $','行頭／最初の空白以外の文字／行末。Home と End も使用可能'],
+          ['gg / G / 12G','先頭行／最終行／12行目へ'],
+          [':12 / :$ / :0','12行目／最終行／現在の行頭へ'],
+          ['w / b　W / B','次／前の単語へ。大文字では空白で区切る'],
+          ['f文字 / F文字','行内の指定文字を前方／後方に検索'],
+          ['; / ,','行内検索を同じ方向／逆方向に繰り返す'],
+          ['/文字列 / ?文字列','文字列を前方／後方に検索して Enter で確定'],
+          ['n / N','文字列検索を同じ方向／逆方向に繰り返す']]],
+        ['編集',[
+          ['x / X','カーソルの文字／直前の文字を削除。Delete は x と同じ'],
+          ['dd / yy / Y','現在行を削除／コピー（ヤンク）。Y は yy と同じ'],
+          ['d + 移動 / y + 移動','移動範囲を削除／ヤンク。例：dG、y1G、d$、y0、dw。D は d$ と同じ'],
+          ['p / P','文字ならカーソルの後／前、行なら下／上に貼り付け'],
+          ['u / Ctrl+R','変更を取り消す／やり直す'],
+          ["ma / 'a / :marks",'マークを設定／移動／一覧表示'],
+          [":'a,.y / :2,5d",'マークから現在行までヤンク／2～5行目を削除']]],
+        ['設定・保存と終了',[
+          [':set / :set all','現在の設定を一覧表示。:se nu で行番号を表示'],
+          ['vi / vi filename','DOSプロンプトから無名バッファまたは指定ファイルを開く'],
+          [':f / :file','ファイル名と行位置を表示。:f filename で編集名を指定（保存は別途 :w）'],
+          [':w filename','無名なら名前を付けて保存。名前がある場合は別ファイルにコピー。上書きは :w! filename'],
+          [':s/abc/def/g','現在行の全一致を置換。全行は :%s/abc/def/g。詳細は :help range'],
+          [':w / :write / :w!','現在の改行形式で保存'],
+          [':wq / :wq! / :x','保存して閉じる'],
+          [':q / :quit','変更がなければ閉じる'],
+          [':q! / :quit!','未保存の変更を破棄して閉じる']]]
+      ],
+      set:[
+        ['設定の確認と変更',[
+          [':set / :se all','現在の全設定をステータス欄に表示'],
+          [':set number / :se nu','行番号を表示。番号はファイルには書き込まれません。'],
+          [':set nonumber / :se nonu','行番号を非表示'],
+          [':set tabstop=8 / :se ts=8','タブ幅を1～64で指定。初期値は4。タブ文字自体は変わりません。']]],
+        ['保存する改行形式',[
+          [':set ff=dos','CRLF（0D 0A）に変更。新規ファイルの初期値'],
+          [':set ff=unix','LF（0A）に変更'],
+          [':set fileformat=dos','ff は fileformat の短縮形。:se nu ts=8 ff=dos のようにまとめて設定できます。'],
+          [':w','選択した形式で保存。既存のLFのみのファイルはLFを維持。混在時はCRLFに統一します。'],
+          ['CR0D0A filename','VMのDOSプロンプトで使うコマンド。単独のLFをCRLFに変換します。']]]
+      ],
+      mark:[
+        ['位置を記録して戻る',[
+          ['ma ～ mz','現在のファイル内の位置を小文字で記録'],
+          ['mA ～ mZ','別ファイルから戻れる位置を大文字で記録。ファイル移動前には変更を保存してください。'],
+          ["'a / :'a",'マークaの行の最初の空白以外の文字へ移動'],
+          ['\x60a','バッククォートと a でマークの文字位置へ移動'],
+          [':marks','現在のファイルのマークと行番号を表示'],
+          ["y'a / d'a",'現在行とマークaの行を両方含めてヤンク／削除'],
+          ['有効期間','同じ文字で再設定すると上書き。ページの再読み込みで消えます。']]]
+      ],
+      range:[
+        ['行の指定方法',[
+          ['. / $ / 12','現在行／最終行／12行目'],
+          ["'a / 'B",'現在のファイル内のマークa／Bの行'],
+          ['開始,終了','開始行と終了行を含みます。小さい行番号を先に指定します。']]],
+        ['置換（JavaScript 正規表現）',[
+          [':s/abc/def/','現在行の最初の一致のみ。末尾に g を付けると行内すべて'],
+          [':%s/abc/def/','全行で各行の最初の一致のみ置換'],
+          [':%s/abc/def/g','全行の全一致を置換。i は大文字・小文字を区別しない'],
+          [":'a,.s/abc/def/g",'マークaから現在行まで置換。行番号の範囲も使用可能'],
+          [':2,5s#abc#(&)#g','& は一致全体。区切り文字は / のほか # なども使用可能。u でまとめて取り消し']]],
+        ['コマンド例',[
+          [":'a,.y",'マークaの行から現在行までヤンク'],
+          [":'a,'bd",'マークaの行からマークbの行まで削除'],
+          [':10,30y','10～30行目をヤンク。移動後に p で下に貼り付け'],
+          [':.,$d','現在行から最終行まで削除'],
+          [':%y / :%d','全行をヤンク／削除。y と d は yank と delete の省略形'],
+          ['dG / d1G / 3dd','現在行から最終行／先頭行まで削除、または3行削除'],
+          ['yG / y1G / 3yy','同じ範囲を行単位でヤンク'],
+          ['d$ / y$','カーソル位置から行末まで文字単位で削除／ヤンク']]]
+      ]
+    };
+    const viHelp=document.getElementById('viHelp'), viHelpBody=document.getElementById('viHelpBody');
+    function viShowHelp(topic='commands'){
+      if(!Object.hasOwn(viHelpPages,topic))return viInfo('No help for '+topic+' (set, mark, range)');
+      viHelpBody.replaceChildren();
+      for(const [heading,items] of viHelpPages[topic]){
+        const title=document.createElement('h3'),list=document.createElement('dl');
+        title.textContent=heading;
+        for(const [key,description] of items){
+          const dt=document.createElement('dt'),dd=document.createElement('dd');
+          dt.textContent=key;dd.textContent=description;list.append(dt,dd);
+        }
+        viHelpBody.append(title,list);
       }
-      if(vi.pendingFind){const reverse=vi.pendingFind==='F';vi.pendingFind=null;
-        if(e.key.length===1){vi.find={char:e.key,reverse};viFindChar(e.key,reverse);}return;}
-      if(e.key===':'||e.key==='/'||e.key==='?'){
-        vi.mode=e.key===':'?'COMMAND':'SEARCH';vi.command.value=e.key;
-        vi.command.style.display='block';vi.command.focus();viInfo();return;
+      for(const button of viHelp.querySelectorAll('[data-topic]'))
+        button.setAttribute('aria-pressed',String(button.dataset.topic===topic));
+      if(!viHelp.open)viHelp.showModal();
+      viHelpBody.scrollTop=0;viHelpBody.focus();
+    }
+    viHelp.addEventListener('click',e=>{
+      if(e.target.dataset.topic)viShowHelp(e.target.dataset.topic);
+      else if(e.target.id==='viHelpClose')viHelp.close();
+    });
+    viHelp.addEventListener('close',()=>{if(vi.open&&!viHelp.open)vi.area.focus({preventScroll:true});});
+    viHelp.addEventListener('keydown',e=>{
+      if(e.ctrlKey||e.altKey||e.metaKey)return;
+      const body=viHelpBody;
+      switch(e.key){
+        case 'Escape':case 'q':viHelp.close();break;
+        case 'j':body.scrollTop+=36;break;
+        case 'k':body.scrollTop-=36;break;
+        case 'g':body.scrollTop=0;break;
+        case 'G':body.scrollTop=body.scrollHeight;break;
+        default:return;
       }
-      if(e.key==='x'||e.key==='Delete'){
-        const r=viLineRange(), at=vi.area.selectionStart;
-        if(at<r.end){vi.area.value=vi.area.value.slice(0,at)+vi.area.value.slice(at+1);vi.dirty=true;viCursor(at);}
+      e.preventDefault();e.stopPropagation();
+    });
+    async function viEx(input){
+      let cmd=input.replace(/^:/,'').trim();
+      if(!cmd)return viInfo();
+      const help=/^(?:h|help)(?:\s+(.+))?$/i.exec(cmd);
+      if(help)return viShowHelp(help[1]?.toLowerCase());
+      if(cmd==='0')return viCursor(viLine().start);
+      if(cmd==='$')return viCursor(viLine(viRows()).first);
+      if(/^\d+$/.test(cmd))return viCursor(viLine(viAddress(cmd)).first);
+      const set=/^(?:s|se|set)(?:\s+(.*))?$/.exec(cmd);
+      if(set)return viOptions(set[1]);
+      const file=/^(?:f|file)(?:\s+(.+))?$/i.exec(cmd);
+      if(file){
+        if(file[1]){
+          const path=viFilePath(file[1]);
+          if(path!==vi.path){viName(path);vi.saved=null;viChanged();}
+        }
+        return viFileInfo();
+      }
+      const write=/^(wq|write|w|x)(!)?(?:\s+(.+))?$/i.exec(cmd);
+      if(write){
+        vi.busy=true;
+        try{
+          if(await viSave(write[3],!!write[2])&&/^(wq|x)$/i.test(write[1])){viClose();terminal.showPrompt();}
+        }finally{vi.busy=false;}
         return;
       }
-      if(e.key==='d'||e.key==='y'){vi.pendingOperator=e.key;viInfo(e.key==='d'?'d: delete line':'y: yank line');return;}
-      if(e.key==='p'||e.key==='P'){viPasteLine(e.key==='P');return;}
-      if(e.key==='n'||e.key==='N'){viSearch(null,e.key==='n'?vi.searchReverse:!vi.searchReverse,true);return;}
-      if(['h','j','k','l','ArrowLeft','ArrowDown','ArrowUp','ArrowRight'].includes(e.key)){viMove(e.key);return;}
-      if(e.key==='f'||e.key==='F'){vi.pendingFind=e.key;viInfo('Find character');return;}
-      if(e.key===';'&&vi.find){viFindChar(vi.find.char,vi.find.reverse);return;}
-      if(e.key==='i'||e.key==='I'){
-        if(e.key==='I') viCursor(vi.area.value.lastIndexOf('\n',vi.area.selectionStart-1)+1);
-        vi.mode='INSERT';viCursor(vi.area.selectionStart);return;
+      if(cmd.startsWith('%'))cmd='1,$'+cmd.slice(1);
+      const substitution=/^(?:(\.|\$|\d+|'[a-zA-Z])(?:\s*,\s*(\.|\$|\d+|'[a-zA-Z]))?)?\s*s(?:ubstitute)?([/#~|!@].*)$/.exec(cmd);
+      if(substitution){
+        const lo=viAddress(substitution[1]||'.',viRow()),hi=substitution[2]?viAddress(substitution[2],viRow()):lo;
+        if(hi<lo)throw Error('Reversed range');
+        return viSubstitute(substitution[3],lo,hi);
       }
-      if(e.key==='o'||e.key==='O'){viInsertLine(e.key==='O');viInfo();}
+      const range=/^(?:(\.|\$|\d+|'[a-zA-Z])(?:\s*,\s*(\.|\$|\d+|'[a-zA-Z]))?)?\s*([a-z]+)$/.exec(cmd);
+      if(range&&('delete'.startsWith(range[3])||'yank'.startsWith(range[3]))){
+        const lo=viAddress(range[1]||'.',viRow()),hi=range[2]?viAddress(range[2],viRow()):lo;
+        if(hi<lo)throw Error('Reversed range');
+        return viRange(range[3][0],lo,hi,true);
+      }
+      if(/^'[a-zA-Z]$/.test(cmd))return viJump(cmd);
+      if(cmd==='marks')return viInfo(Array.from(vi.marks,([k,p])=>k+':'+viRow(p)).join('  ')||'No marks');
+      cmd=cmd.toLowerCase();
+      if(['q','q!','quit','quit!'].includes(cmd)){
+        if(vi.dirty&&!cmd.endsWith('!'))return viInfo('No write since last change (use :q!)');
+        viClose();terminal.showPrompt();
+      }else viInfo('Unknown command: '+cmd);
+    }
+    function viKey(key){
+      const pending=vi.keys+key;
+      if(/^(?:[1-9]\d*)?(?:[dy](?:[1-9]\d*)?)?(?:[fF'\x60g])?$/.test(pending)||pending==='m'){
+        vi.keys=pending;return viInfo();
+      }
+      vi.keys='';viInfo();
+      if(/^m[a-zA-Z]$/.test(pending)){
+        if(/[A-Z]/.test(key)){
+          vi.fileMarks.get(vi.globalMarks.get(key))?.delete(key);
+          vi.globalMarks.set(key,vi.path);
+        }
+        vi.marks.set(key,viPos());return viInfo('Mark '+key);
+      }
+      if(/^['\x60][a-zA-Z]$/.test(pending))return viJump(pending);
+      const m=/^([1-9]\d*)?(?:([dy])([1-9]\d*)?)?(.+)$/.exec(pending);
+      if(!m)return;
+      let [,prefix,op,post,k]=m;
+      const count=prefix||post?Math.min(1000000,Number(prefix||1)*Number(post||1)):0;
+      const n=count||1,p=viPos(),r=viLine();
+      if(op)return viMotion(op,k,count);
+      switch(k){
+        case ':':case '/':case '?':
+          vi.mode=k===':'?'COMMAND':'SEARCH';vi.command.value=k;
+          vi.command.style.display='block';vi.command.focus();vi.command.setSelectionRange(1,1);return viInfo();
+        case 'i':return viInsert(p);
+        case 'I':return viInsert(r.first);
+        case 'a':return viInsert(Math.min(r.end,p+1));
+        case 'A':return viInsert(r.end);
+        case 'o':case 'O':{
+          const at=k==='o'?r.end:r.start;
+          viInsert(at);viReplace(at,at,'\n');return viCursor(at+(k==='o'?1:0));
+        }
+        case 'x':return viRange('d',p,Math.min(r.end,p+n),false);
+        case 'X':return viRange('d',Math.max(r.start,p-n),p,false);
+        case 'D':return viMotion('d','$',count);
+        case 'Y':return viMotion('y','y',count);
+        case 'p':case 'P':return viPut(k==='P',n);
+        case 'u':return viUndo(true);
+        case 'n':case 'N':return viSearch(null,k==='n'?vi.searchReverse:!vi.searchReverse,true);
+        case ';':if(vi.find)return viMotion('',vi.find,count);return;
+        case ',':if(vi.find){
+          const old=vi.find;viMotion('',(old[0]==='f'?'F':'f')+old[1],count);vi.find=old;
+        }return;
+        default:return viMotion('',k,count);
+      }
+    }
+    vi.area.addEventListener('scroll',()=>{vi.gutter.scrollTop=vi.area.scrollTop;});
+    // Keep the native Paste menu available in NORMAL. Ordinary edits still
+    // require INSERT, including edits initiated from the browser menu.
+    vi.area.addEventListener('beforeinput',event=>{
+      if(vi.busy || vi.mode!=='INSERT') event.preventDefault();
+    });
+    vi.area.addEventListener('paste',event=>{
+      event.preventDefault();
+      if(!vi.open || vi.busy || !['NORMAL','INSERT'].includes(vi.mode)) return;
+      pasteViText(event.clipboardData?.getData('text/plain'));
+    });
+    function pasteViText(content){
+      const text=content?.replace(/\r\n?/g,'\n');
+      if(!text) return viInfo('No text to paste');
+
+      const start=viPos();
+      let end=vi.area.selectionEnd;
+      // viCursor highlights one character to draw the NORMAL block cursor.
+      if(vi.mode==='NORMAL' && start===vi.blockCursor && end===start+1) end=start;
+      vi.keys='';
+      viCheckpoint();
+      viReplace(start,end,text);
+      viCursor(start+text.length-(vi.mode==='NORMAL' ? 1 : 0));
+    }
+
+    const selectionMenu=document.getElementById('selectionMenu');
+    const copyButton=document.getElementById('selectionCopy');
+    const pasteButton=document.getElementById('selectionPaste');
+
+    function selectedText(target){
+      if(target===vi.area){
+        const {selectionStart:start,selectionEnd:end}=vi.area;
+        if(vi.mode==='NORMAL' && start===vi.blockCursor && end===start+1) return '';
+        return vi.area.value.slice(start,end);
+      }
+      const selection=window.getSelection();
+      if(!selection || !target.contains(selection.anchorNode) || !target.contains(selection.focusNode)) return '';
+      return selection.toString();
+    }
+
+    for(const target of [termScreen,vi.area]){
+      // Preserve the selection even when the right button lands just outside it.
+      target.addEventListener('mousedown',event=>{
+        if(event.button===2 && !event.shiftKey && selectionMenu.showPopover && selectedText(target))
+          event.preventDefault();
+      });
+      target.addEventListener('contextmenu',event=>{
+        if(event.shiftKey || !selectionMenu.showPopover) return;
+        const text=selectedText(target);
+        const editing=target===vi.area;
+        if(!text && editing) return;
+        event.preventDefault();
+        copyButton.hidden=!text;
+        pasteButton.hidden=editing && !navigator.clipboard?.readText;
+        copyButton.onclick=()=>{
+          selectionMenu.hidePopover();
+          copyText(text);
+        };
+        pasteButton.onclick=async()=>{
+          selectionMenu.hidePopover();
+          if(!editing){
+            termScreen.focus({preventScroll:true});
+            const mode=terminal.inputMode, running=comProgramActive, batch=terminal.batch;
+            let content;
+            try{
+              content=await navigator.clipboard.readText();
+            }catch{
+              alert('クリップボードを読み取れません。シェルで Ctrl+V を使ってください。');
+              return;
+            }
+            if(!vi.open && mode===terminal.inputMode && running===comProgramActive && batch===terminal.batch)
+              terminal.pasteText(content);
+            return;
+          }
+          const start=viPos(),end=vi.area.selectionEnd,undo=vi.undo;
+          try{
+            const content=await navigator.clipboard.readText();
+            if(vi.open && !vi.busy && vi.undo===undo && ['NORMAL','INSERT'].includes(vi.mode)
+              && viPos()===start && vi.area.selectionEnd===end && selectedText(target)===text)
+              pasteViText(content);
+          }catch{
+            viInfo('貼り付けには Ctrl+V を使ってください');
+          }
+        };
+        selectionMenu.showPopover();
+        selectionMenu.style.left=Math.max(0,Math.min(event.clientX,innerWidth-selectionMenu.offsetWidth))+'px';
+        selectionMenu.style.top=Math.max(0,Math.min(event.clientY,innerHeight-selectionMenu.offsetHeight))+'px';
+      });
+    }
+    selectionMenu.addEventListener('mousedown',event=>event.preventDefault());
+    selectionMenu.addEventListener('toggle',event=>{
+      if(event.newState==='closed'){
+        copyButton.onclick=null;
+        pasteButton.onclick=null;
+      }
+    });
+    vi.area.addEventListener('input',()=>{
+      if(vi.busy || vi.mode!=='INSERT'){
+        // Some IME and browser edits have a non-cancelable beforeinput.
+        const pos=viPos();
+        vi.area.value=vi.previous;
+        viCursor(pos);
+        return;
+      }
+      const a=vi.previous,b=viTextValue();
+      let lo=0,hi=a.length,newHi=b.length;
+      while(lo<hi&&lo<newHi&&lo<viPos()&&a[lo]===b[lo])lo++;
+      while(hi>lo&&newHi>lo&&a[hi-1]===b[newHi-1]){hi--;newHi--;}
+      viAdjust(lo,hi,newHi-lo);viChanged();viInfo();
+    });
+    vi.area.addEventListener('pointerdown',event=>{
+      if(event.button===0) vi.blockCursor=null;
+    });
+    vi.area.addEventListener('click',()=>viInfo());
+    vi.area.addEventListener('keyup',()=>{if(vi.mode==='INSERT')viInfo();});
+    vi.area.addEventListener('keydown',e=>{
+      if(!vi.open||e.isComposing||e.keyCode===229)return;
+      if(vi.busy){e.preventDefault();return;}
+      if(e.key==='Escape'){
+        e.preventDefault();
+        const at=viPos(),left=vi.mode==='INSERT'&&at>viLine().start;
+        viNormal();viCursor(at-(left?1:0));return;
+      }
+      if(vi.mode==='INSERT'){
+        if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey){
+          e.preventDefault();const at=viPos();viReplace(at,vi.area.selectionEnd,'\t');viCursor(at+1);
+        }
+        return;
+      }
+      if(e.ctrlKey&&e.key.toLowerCase()==='r'){e.preventDefault();return viUndo(false);}
+      if(e.ctrlKey||e.metaKey||e.altKey||['Shift','Control','Alt','Meta','CapsLock'].includes(e.key))return;
+      e.preventDefault();
+      const k=({ArrowLeft:'h',ArrowDown:'j',ArrowUp:'k',ArrowRight:'l',Home:'0',End:'$',Delete:'x'})[e.key]||e.key;
+      if(k.length!==1){vi.keys='';return viInfo();}
+      try{viKey(k);}catch(err){vi.keys='';viInfo(err.message);}
     });
     vi.command.addEventListener('keydown',async e=>{
-      if(e.key==='Escape'){e.preventDefault();vi.mode='NORMAL';vi.command.style.display='none';vi.area.focus();viCursor(vi.area.selectionStart);return;}
-      if(e.key!=='Enter')return;
-      e.preventDefault();const input=vi.command.value.trim();
-      const wasSearch=vi.mode==='SEARCH';
-      vi.command.style.display='none';vi.mode='NORMAL';
-      if(wasSearch){viSearch(input.slice(1),input.startsWith('?'));vi.area.focus();return;}
-      const command=input.toLowerCase();
-      if(command===':w'||command===':wq'||command===':wq!'){
-        const ok=await viSave();if(ok&&(command===':wq'||command===':wq!')){viClose();terminal.showPrompt();return;}
-      }else if(command===':q'||command===':q!'){
-        if(vi.dirty&&command!==':q!')viInfo('No write since last change (use :q!)');
-        else {viClose();terminal.showPrompt();return;}
-      }else viInfo('Unknown command: '+command);
-      vi.area.focus();viCursor(vi.area.selectionStart);
+      if(e.isComposing||e.keyCode===229||!['Escape','Enter'].includes(e.key))return;
+      e.preventDefault();
+      const input=vi.command.value,search=vi.mode==='SEARCH';
+      viNormal();viCursor(viPos());
+      if(e.key==='Escape')return;
+      try{
+        if(search)viSearch(input.slice(1),input.startsWith('?'));
+        else await viEx(input);
+      }catch(err){viInfo(err.message);}
     });
+
 
     // BDS C data is supplied by the separately loaded bdsc.js (classic script).
     // ZIP bytes are kept independent of DOS/CPU internals and written unchanged.
@@ -3206,12 +3897,89 @@
       return { output, start: min, end: max - 1 };
     }
 
+    function expandShellLine(line,args) {
+      // Expand once so literal percent signs in arguments and values survive.
+      const pattern = args ? /%%|%([A-Z_][A-Z0-9_]*)%|%([0-9])/gi : /%([A-Z0-9_]+)%/gi;
+      return line.replace(pattern,(token,key,index)=>{
+        if (key) return vm.dos2Environment.get(key.toUpperCase()) || '';
+        return token==='%%' ? '%' : args[Number(index)] || '';
+      });
+    }
+
+    function shellSet(arg) {
+      const env = vm.dos2Environment;
+      if (!arg) {
+        for (const [key,value] of env) terminal.print(key+'='+value+'\r\n');
+        return;
+      }
+      const eq = arg.indexOf('=');
+      const key = (eq<0 ? arg : arg.slice(0,eq)).trim().toUpperCase();
+      if (eq<0) {
+        terminal.print((env.has(key) ? key+'='+env.get(key) : 'Undefined variable: '+key)+'\r\n');
+        return;
+      }
+      const error = vm.setEnvironment(key,arg.slice(eq+1));
+      if (error) terminal.print((error===0xBF ? 'Value too long' : 'Invalid variable name')+'\r\n');
+    }
+
+    async function runBatch(file,args) {
+      if (terminal.batch) throw Error('Nested BAT files are not supported');
+      const eof = file.data.indexOf(0x1A);
+      const bytes = eof < 0 ? file.data : file.data.subarray(0,eof);
+      const lines = new TextDecoder().decode(bytes).split(/\r\n?|\n/);
+      const batch = { echo:true, cancelled:false, resume:null };
+      terminal.batch = batch;
+      terminal.isWaitingInput = false;
+      let lineNumber = 0;
+      try {
+        for (const line of lines) {
+          lineNumber++;
+          if (lineNumber % 32 === 0) await new Promise(resolve=>setTimeout(resolve,0));
+          if (batch.cancelled) break;
+          const quiet = line.trimStart().startsWith('@');
+          const raw = line.trim().replace(/^@/,'').trimStart();
+          if (!raw || /^REM(?:\s|$)/i.test(raw) || raw.startsWith('::')) continue;
+          const command = expandShellLine(raw,args).trim();
+          if (!command) continue;
+          if (batch.echo && !quiet) terminal.print(terminal.prompt+command+'\r\n');
+          await terminal.onCommand(command);
+          // COM, vi and COPY CON finish on a later event, unlike shell built-ins.
+          if (!batch.cancelled && (comProgramActive || vi.open || terminal.inputMode==='copy_con')) {
+            if (terminal.inputMode==='copy_con') terminal.isWaitingInput = true;
+            await new Promise(resolve=>{batch.resume=resolve;});
+            batch.resume = null;
+          }
+        }
+      } catch (error) {
+        terminal.print('BAT '+file.name+' line '+lineNumber+': '+error.message+'\r\n');
+      } finally {
+        terminal.batch = null;
+        terminal.showPrompt();
+      }
+    }
     terminal.onCommand = async (cmd) => {
-      const raw = cmd.trim();
+      const raw = (terminal.batch ? cmd : expandShellLine(cmd)).trim();
       const parts = raw.split(/\s+/).filter(p => p.length > 0);
       const name = (parts[0] || "").toUpperCase();
       if (!name) { terminal.showPrompt(); return; }
 
+      if (name === "SET") {
+        shellSet(raw.slice(name.length).trimStart());
+        terminal.showPrompt();
+        return;
+      }
+      if (name === "REM" || name === "ECHO" || name === "ECHO.") {
+        const message = raw.slice(name.length).trimStart();
+        if (name === "ECHO." || name === "ECHO") {
+          if (terminal.batch && /^(on|off)$/i.test(message)) {
+            terminal.batch.echo = message.toUpperCase() === "ON";
+          } else {
+            terminal.print(message + "\r\n");
+          }
+        }
+        terminal.showPrompt();
+        return;
+      }
       if (name === "IHEX2COM") {
         if (parts.length !== 2 || /[*?]/.test(parts[1])) {
           terminal.print("Usage: IHEX2COM filename[.HEX]\r\n");
@@ -3250,8 +4018,9 @@
       }
 
       if (name === "VI") {
+        if(parts.length===1){viOpen(null);return;}
         if (parts.length !== 2 || /[*?]/.test(parts[1])) {
-          terminal.print("Usage: VI filename\r\n");terminal.showPrompt();return;
+          terminal.print("Usage: VI [filename]\r\n");terminal.showPrompt();return;
         }
         const path=shellPath(parts[1]);
         if (!path || !shellParent(path).name || !shellDirectoryExists(shellParent(path).dir)) {
@@ -3458,12 +4227,13 @@
       else if (name === "CLS") {
         terminal.clear(); terminal.showPrompt();
       } else if (name === "COPY" || name === "CP") {
-        if (!parts[1] || !parts[2] || parts.length !== 3) {
-          terminal.print("Usage: COPY source destination | COPY CON filename\r\n");
+        const fromConsole = parts[1]?.toUpperCase() === "CON";
+        if (parts.length !== 3 && (parts.length !== 2 || fromConsole)) {
+          terminal.print("Usage: COPY source [destination] | COPY CON filename\r\n");
           terminal.showPrompt();
           return;
         }
-        if (parts[1].toUpperCase() === "CON") {
+        if (fromConsole) {
           const target = shellPath(parts[2]);
           if (!target) { terminal.print("Invalid drive\r\n"); terminal.showPrompt(); return; }
           const loc = shellParent(target);
@@ -3475,8 +4245,8 @@
           return;
         }
         const sourcePath = shellPath(parts[1]);
-        const destinationPath = shellPath(parts[2]);
-        if (!sourcePath || !destinationPath || /[*?]/.test(parts[1] + parts[2])) {
+        const destinationPath = parts[2] ? shellPath(parts[2]) : currentDir;
+        if (!sourcePath || !destinationPath || /[*?]/.test(parts[1] + (parts[2] || ""))) {
           terminal.print("Invalid parameter or drive\r\n"); terminal.showPrompt(); return;
         }
         const source = vDisk.getEntry(sourcePath);
@@ -3519,7 +4289,7 @@
         terminal.print(
           "Internal commands:\r\n" +
           "  DIR [path|mask] [/AD], LS [...] List files (/AD: dirs only)\r\n" +
-          "  COPY src dst, CP src dst        Copy a file\r\n" +
+          "  COPY src [dst], CP src [dst]    Copy a file (default: current directory)\r\n" +
           "  COPY CON filename               Create text file (^Z + Enter)\r\n" +
           "  TYPE filename                   Display text file\r\n" +
           "  DUMP filename                   Hexadecimal file dump\r\n" +
@@ -3530,19 +4300,32 @@
           "  CD [dir], CHDIR [dir]           Change/show directory\r\n" +
           "  RD dir, RMDIR dir               Remove empty directory\r\n" +
           "  DOWNLOAD filename               Save file to PC\r\n" +
-          "  VI filename                     Open text editor (:w :q :wq :wq!)\r\n" +
+          "  VI [filename]                   Open editor (:help, :set all, :se nu, :set ff=dos|unix, :w, :q!)\r\n" +
           "  LOADBDSC                        Load BDS C from bdsc.js\r\n" +
           "  CLS                             Clear console\r\n" +
+          "  name[.BAT] [args]               Run commands in order (%0..%9, %% for percent)\r\n" +
+          "  SET [NAME[=value]]              List, show, set or clear (SET NAME=) for this session\r\n" +
+          "  SET INCLUDE=A:\\INCLUDE          Example. Use %INCLUDE% in commands and BAT files.\r\n" +
+          "  REM text                        Batch comment. Ctrl+C stops a batch.\r\n" +
+          "  ECHO text / ECHO ON|OFF         Print text / show or hide batch commands (@ hides one)\r\n" +
+          "  Up / Down arrows                Recall shell commands (last 100, this session)\r\n" +
           "  HELP                            Show this list\r\n" +
           "Use / or \\ as path separator. Drive A: only.\r\n");
         terminal.showPrompt();
       } else {
-        const comName = name.endsWith(".COM") ? name : name + ".COM";
-        const com = vDisk.findInDir(currentDir, vDisk.toFcbKey(comName));
+        const path = shellPath(parts[0]);
+        const explicit = path && shellParent(path).name.includes(".");
+        const entry = path && vDisk.getEntry(explicit ? path : path+".COM");
+        const com = entry && entry.name.endsWith(".COM") ? entry : null;
+        if (!com && path && (!explicit || path.endsWith(".BAT"))) {
+          const bat = vDisk.getEntry(explicit ? path : path+".BAT");
+          if (bat && !bat.isDir) return runBatch(bat,parts);
+        }
         if (com && !com.isDir) {
           const rawArgs = raw.slice(parts[0].length).trim();
           executeComProgram(com, rawArgs, parts.slice(1));
         } else {
+          if (terminal.batch) throw Error("Bad command or file name: "+parts[0]);
           terminal.print("Bad command or file name\r\n"); terminal.showPrompt();
         }
       }
@@ -3570,9 +4353,19 @@
       addTrace(`[FCB1] ${vm.traceBdosFcb(0x5C)}`);
       addTrace(`[FCB2] ${vm.traceBdosFcb(0x6C)}`);
 
+      const owner = terminal.batch;
       const MAX = 30000;
       function loop() {
-        if (abortRequested || !comProgramActive) return;
+        try {
+          runComChunk();
+        } catch (error) {
+          if (!owner) throw error;
+          terminal.print("COM error: "+error.message+"\r\n");
+          abortExecution();
+        }
+      }
+      function runComChunk() {
+        if (abortRequested || !comProgramActive || owner !== terminal.batch || owner?.cancelled) return;
         let c = 0;
         while (!vm.halted && vm.dosWaiting === null && c < MAX) {
           if (!vm.step()) break;
@@ -3618,6 +4411,7 @@
     }
 
     function runR800SelfTest() {
+      if (terminal.batch) return;
       vm.reset();
       terminal.print("\r\n[Testing R800 Hardware Multipliers...]\r\n");
       const testBin = new Uint8Array([
@@ -3783,12 +4577,14 @@
       document.getElementById("regHL").textContent = toHexLower(vm.getHL(), 4);
       document.getElementById("regIX").textContent = toHexLower(vm.ix, 4);
       document.getElementById("regIY").textContent = toHexLower(vm.iy, 4);
+      document.getElementById("regWZ").textContent = toHexLower(vm.wz, 4);
       renderDump();
     }
 
     let monitorRunId = 0;
-    function resetVmState() { monitorRunId++; abortRequested = true; vm.reset(); updateUI(); }
+    function resetVmState() { if (terminal.batch) abortExecution(); monitorRunId++; abortRequested = true; vm.reset(); updateUI(); }
     function stepVm() {
+      if (terminal.batch) return;
       monitorRunId++;
       abortRequested = true;
       // A completed HALT leaves PC on the next instruction. Allow stepping onward.
@@ -3805,6 +4601,7 @@
       return parseInt(value, 16);
     }
     function setMonitorPC() {
+      if (terminal.batch) return;
       const address = getMonitorAddress();
       if (address === null) return;
       monitorRunId++;
@@ -3819,6 +4616,7 @@
       runCurrentExecution(address);
     }
     function runCurrentExecution(startAddress = null) {
+      if (terminal.batch) return;
       const id = ++monitorRunId;
       abortRequested = false;
       if (startAddress !== null) {
@@ -3851,7 +4649,7 @@
       renderVDiskList();
       resetVmState();
       terminal.setPrompt(getPromptStr());
-      terminal.print("MSX-DOS2 Virtual Machine\r\nDrag and dropp files here\r\nType HELP to display the command list.\r\n");
+      terminal.print("MSX-DOS2 VM with BDS C ver 0.1 , supports MSX-C v1.2\r\nDrag and dropp files here\r\nType HELP to display the command list.\r\n");
       terminal.showPrompt();
       termScreen.focus();
     })();
