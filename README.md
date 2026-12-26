@@ -130,6 +130,52 @@ HELP                             Show the command list
 
 Use either slash or backslash as a path separator. Only drive A: is available.
 
+## Basic UNIX vi Editor Commands
+
+If you're new to vi, press `i` first.  
+The built-in vi-style editor starts in command mode (`NORMAL`).
+
+### Moving the cursor
+
+| Key | Action |
+| --- | --- |
+| `h` | Move one character left. |
+| `j` | Move one line down. |
+| `k` | Move one line up. |
+| `l` | Move one character right. |
+
+### Searching for text
+
+In command mode, enter the search command and press `Enter`.
+
+| Command | Action |
+| --- | --- |
+| `/text` | Search forward for `text`. |
+| `?text` | Search backward for `text`. |
+| `n` | Repeat the last text search in the same direction. |
+| `N` | Repeat the last text search in the opposite direction. |
+
+### Entering text
+
+| Key | Action |
+| --- | --- |
+| `i` | Enter insert mode and start typing before the cursor. |
+| `a` | Enter insert mode and start typing after the cursor. |
+| `Esc` | Leave insert mode (`INSERT`) and return to command mode. |
+
+### Saving and quitting
+
+If you are in insert mode, press `Esc` first. In command mode, type a command starting with `:` and press `Enter`.
+
+| Command | Action |
+| --- | --- |
+| `:q` | Quit the editor. If there are unsaved changes, the editor stays open. |
+| `:q!` | Quit and discard unsaved changes. |
+| `:w` | Save the current file and keep the editor open. |
+| `:wq!` | Force the write and quit if the file is saved successfully. |
+
+If you opened `vi` without a filename, use `:w filename` to save the file under that name.
+
 ## Getting started
 
 1. Open msxdos2vm.html in your web browser.
