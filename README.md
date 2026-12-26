@@ -3,8 +3,10 @@
 
 [Open MSX-DOS2 Virtual Machine](https://masakioba.github.io/msx-dos2-vm/msxdos2vm.html)
 
-## Version 0.1
+### I finally did something I should have done over 20 years ago.
 
+## Version 0.1
+December 26, 2026.  
 - Added support for MSX-C 1.2, which requires MSX-DOS 2.
 - Added support for the CP/M version of SLR Systems Z80ASM.
 - Tested Z80 and 8080 instruction behavior and fixed the DAA instruction.
