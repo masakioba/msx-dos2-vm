@@ -1,161 +1,294 @@
 # MSX-DOS2 VM with BDS C for Web Ver 0.1
+**English** | [日本語 (Japanese)](README_ja.md)  
 
 [Open MSX-DOS2 Virtual Machine](https://masakioba.github.io/msx-dos2-vm/msxdos2vm.html)
 
-MSX-C 1.2 (for MSX-DOS 2 only) is now operational.
+## Version 0.1
 
-MSX-C 1.2 (MSX-DOS 2専用)が動作するようになりました。
+- Added support for MSX-C 1.2, which requires MSX-DOS 2.
+- Added support for the CP/M version of SLR Systems Z80ASM.
+- Tested Z80 and 8080 instruction behavior and fixed the DAA instruction.
+- Improved the shell, the vi-style editor, and the user interface.
 
-A web-based MSX-DOS 2 compatible environment with built-in BDS C and a machine language monitor.
+## Overview
 
-BDS Cとマシン語モニタを内蔵した、WebベースのMSX-DOS 2互換環境です。
+This browser-based MSX-DOS 2 compatible environment is intended for R800 and Z80 development, including C and assembly programming. It comes with a machine-code monitor, the BDS C compiler, and a full-screen text editor. It also supports MSX-C 1.2 and Microsoft M80.
 
-| Software | OS | Developer / Version | Status |
-|---|---|---|---|
-| BDS C | CP/M | BD Software | 〇 |
-| M80 / L80 | CP/M | Microsoft | 〇 |
-| ZSM | CP/M | Zilog/Mostek Z80 Assembler Version 3.4 | 〇 |
-| Z80ASM 1.32 | CP/M | SLR Systems | 〇 |
-| MSX-C Ver 1.2 | MSX-DOS 2 | ASCII | 〇 |
+The VM is designed to run text-based applications without the original MSX-DOS system files or MSX ROMs. MSX-BASIC is unsupported. The shell, built-in commands, text editor, and machine-code monitor run directly in JavaScript.
 
 [![Screenshot](jpeg/msxdos2vm.jpeg)](jpeg/msxdos2vm.jpeg)
 
-## Overview / 概要
+## Highlights
 
-MSX-DOS2 Virtual Machine runs in a web browser using JavaScript. It emulates the Intel 8080, Z80, and R800 instruction sets and provides CP/M and MSX-DOS 1/2 compatible system calls.
+- A browser-based MSX-DOS 2 compatible environment that requires no original MSX ROMs or system files. It may be the first publicly available implementation of this kind.
+- Support for MSX-C 1.2, which requires MSX-DOS 2 and has historically been harder to run outside that environment.
+- An R800/Z80 machine-code monitor.
+- A full-screen editor that implements a subset of the standard Unix editor vi.
+- A built-in BDS C toolchain.
+- Text copy and paste through the host clipboard, including on Windows.
+- Drag-and-drop import of individual files and export with the DOWNLOAD command.
+- A shell that takes cues from MS-DOS, Windows cmd.exe, and Unix.
+- A virtual disk saved in the browser.
 
-JavaScriptを使用してWebブラウザ上で動作します。Intel 8080、Z80、R800の命令セットをエミュレートし、CP/MおよびMSX-DOS 1/2互換のシステムコールを提供します。
+## Tested software
 
-Unlike a conventional MSX emulator, it does not emulate the entire MSX hardware. It focuses on running MSX-DOS programs in a convenient environment.
+| Software | Target OS | Developer / Version | Status |
+| --- | --- | --- | --- |
+| BDS C | CP/M | BD Software | Tested |
+| M80 / L80 | CP/M | Microsoft | Tested |
+| ZSM | CP/M | Zilog/Mostek Z80 Assembler 3.4 | Tested |
+| Z80ASM 1.32 | CP/M | SLR Systems | Tested |
+| MSX-C 1.2 | MSX-DOS 2 | ASCII | Tested |
 
-This software consists of a CPU emulator and an MSX-DOS 2 compatibility layer.
+## What is the R800?
 
-このソフトウェアはCPUエミュレーターとMSX-DOS 2互換レイヤーで構成されています。
+The R800 is a high-speed, Z80-compatible CPU with a 16-bit internal arithmetic unit. ASCII developed it for the MSX turbo R. These machines use the R800 by default when they start MSX-DOS 2.
 
-It does not use the original MSX-DOS or any MSX ROMs. MSX BIOS is not implemented.
+| Computer | Brand | MSX standard | Release year |
+| --- | --- | --- | --- |
+| FS-A1ST | Panasonic | MSX turbo R | 1990 |
+| FS-A1GT | Panasonic | MSX turbo R | 1991 |
 
-本物のMSX-DOSやMSX ROMは使用していません。MSX-BIOSも実装していません。
+## R800 multiply instructions
 
-Unlike a conventional MSX emulator, it does not emulate the entire MSX hardware. It focuses on running DOS programs in a convenient environment.
+MULUB multiplies two unsigned 8-bit values and stores the 16-bit result in HL. MULUW multiplies two unsigned 16-bit values and stores the 32-bit result in DE:HL, with the high word in DE and the low word in HL.
 
-一般的なMSXエミュレーターとは異なり、MSXのハードウェア全体は再現しません。MSX-DOSプログラムを使いやすい環境で実行することを目的としています。
+| Instruction | Opcode | R800 hardware | MSX-DOS2 VM |
+| --- | --- | --- | --- |
+| MULUB A,B | ED C1 | Guaranteed by the manual | Supported |
+| MULUB A,C | ED C9 | Guaranteed by the manual | Supported |
+| MULUB A,D | ED D1 | Guaranteed by the manual | Supported |
+| MULUB A,E | ED D9 | Guaranteed by the manual | Supported |
+| MULUB A,H | ED E1 | Not guaranteed. Correct products reported on real hardware | Supported |
+| MULUB A,L | ED E9 | Not guaranteed. Correct products reported on real hardware | Supported |
+| MULUB A,A | ED F9 | Not guaranteed. Correct products reported on real hardware | Supported |
+| MULUW HL,BC | ED C3 | Guaranteed by the manual | Supported |
+| MULUW HL,SP | ED F3 | Guaranteed by the manual | Supported |
+| MULUW HL,DE | ED D3 | Not guaranteed. Hardware tests did not yield the expected product | Unsupported |
+| MULUW HL,HL | ED E3 | Not guaranteed. Hardware tests did not yield the expected product | Unsupported |
 
-## Testing Status / 動作確認状況
+For the supported forms, the CPU clears S and P/V, preserves H and N, and sets Z if the full product is zero. It sets C if the product exceeds 8 bits for MULUB or 16 bits for MULUW.
 
-This software has undergone only limited testing. Most features have not been verified.
+[R800 User's Manual, multiply instruction table](https://download.file-hunter.com/Manuals/R800%20User%20Manual.pdf#page=47)
 
-このソフトウェアの動作テストは限定的です。ほとんどの機能は動作確認できていません。
+## CPU emulation
 
-So far, BDS C is the only software that has been tested successfully.
+- **R800** — Implements the multiply instructions listed as supported above.
+- **Z80** — Passed all groups in Frank D. Cringle's ZEXALL.COM instruction test from YAZE (Yet Another Z80 Emulator).
+- **Intel 8080** — Supports 8080 software. The ZEXALL result is for the Z80 instruction tests.
 
-現在までに動作を確認したソフトウェアはBDS Cのみです。
+## CP/M compatibility
 
-The Z80/R800 extended instructions and MSX-DOS 1/2 extended system calls have not been tested.
+The VM supports text-based CP/M applications. Its shell has its own commands. The CP/M USER areas are unsupported, and the shell provides directories for organizing files. CP/M system calls work within the current directory.
 
-Z80/R800拡張命令と、MSX-DOS/MSX-DOS2拡張システムコールの動作確認はしていません。
+CP/M ran on many different computers. Programs that access machine-specific hardware may fail. Many assemblers, compilers, and interpreters use standard CP/M services and can also run under MSX-DOS 2.
 
-## Features / 主な機能
+## MSX-DOS 1 compatibility
 
-- Intel 8080, Z80, and R800 instruction emulation  
-  Intel 8080、Z80、R800の命令エミュレーション
-- CP/M and MSX-DOS 1/2 compatible system calls  
-  CP/MおよびMSX-DOS 1/2互換システムコール
-- Built-in BDS C compiler and linker loader  
-  BDS Cコンパイラおよびリンカの読み込み機能
-- Machine language monitor with memory editing, registers, Run, and Step  
-  メモリ編集、レジスタ表示、Run、Stepに対応したマシン語モニタ
-- DOS shell with directory and file commands  
-  ディレクトリ操作とファイル操作に対応したDOSシェル
-- Built-in vi-like text editor  
-  vi風テキストエディター
-- Persistent virtual disk using IndexedDB  
-  IndexedDBを使用した永続的な仮想ディスク
-- File upload and download  
-  ファイルのアップロードとダウンロード
+The original product name was MSX-DOS. The VM's shell follows some MSX-DOS conventions and is intended for text-based applications. MSX-DOS 1 provides CP/M-compatible system calls, so many text-based programs can run in both environments.
 
-## Shell / シェルについて
+Applications that access MSX VRAM will fail. Programs that depend on the MSX BIOS or its work area may also fail. MSX-C 1.1 has not been tested.
 
-The shell supports hierarchical directories and commands such as `cd`, `md`, and `rd`.
+## MSX-DOS 2 compatibility
 
-シェルは階層ディレクトリに対応し、`cd`、`md`、`rd` などのコマンドが使えます。
+The VM supports directories and targets text-based applications. Its shell follows some MSX-DOS 2 conventions. Applications that access MSX VRAM will fail, and programs that depend on the MSX BIOS or its work area may also fail. MSX-C 1.2 has been tested.
 
-Many features, including escape sequences, pipes, and batch files, have not been implemented.
+## Shell
 
-エスケープシーケンス、パイプ、バッチファイルなど、実装していない機能が多くあります。
+The shell is implemented in JavaScript and supports hierarchical directories, with commands such as cd, md, and rd. Its command set is designed for use in the VM. Terminal escape sequences and pipes are unsupported.
 
-The goal is not to faithfully reproduce the original MSX-DOS commands.
+## Built-in shell commands
 
-MSX-DOSのコマンドを忠実に再現することは目的としていません。
+Command names are case-insensitive.
 
-I also wanted a UNIX-like environment, so I added `ls` and `cp` as aliases, along with a simple vi-like text editor as a built-in command.
+```text
+DIR [path|mask] [/AD], LS [...]  List files (/AD: directories only)
+COPY src [dst], CP src [dst]     Copy a file (default: current directory)
+COPY CON filename                Create a text file (^Z + Enter)
+TYPE filename                    Display a text file
+DUMP filename                    Display a hexadecimal file dump
+CR0D0A filename                  Convert lone LF to CRLF in place
+IHEX2COM filename[.HEX]          Convert Intel HEX to a binary .COM file
+DEL mask, ERASE mask             Delete files
+MD dir, MKDIR dir                Create a directory
+CD [dir], CHDIR [dir]            Change or show the current directory
+RD dir, RMDIR dir                Remove an empty directory
+DOWNLOAD filename                Save a file to the host computer
+VI [filename]                    Open the editor (:help, :set all, :se nu,
+                                 :set ff=dos|unix, :w, :q!)
+LOADBDSC                         Load BDS C from bdsc.js
+CLS                              Clear the console
+name[.BAT] [args]                Run a batch file (%0 through %9, %% for a percent sign)
+SET [NAME[=value]]               List, show, set, or clear session variables
+SET INCLUDE=A:\INCLUDE           Example. Use %INCLUDE% in commands and batch files.
+REM text                         Add a batch comment. Ctrl+C stops a batch.
+ECHO text / ECHO ON|OFF          Print text or toggle batch command display
+                                 (prefix a command with @ to hide it)
+Up / Down arrows                 Recall the last 100 commands in this session
+HELP                             Show the command list
+```
 
-UNIX風にもしたかったので、`ls`、`cp` のエイリアスを入れて、簡易的なviテキストエディタも内部コマンドとして入れました。
+Use either slash or backslash as a path separator. Only drive A: is available.
 
-I also included `COPY CON <filename>`, which was available in MSX-DOS, although I'm not sure it can really be called an editor.
+## Getting started
 
-エディタと呼べるか分かりませんが、MSX-DOSで使えた `COPY CON <filename>` も一応用意しています。
+1. Open msxdos2vm.html in your web browser.
+2. Enter HELP to view the available commands.
+3. Click **Load BDS C** to load the development tools from bdsc.js.
 
-## Getting Started / 使用方法
+## Transferring files
 
-Open `msxdos2vm.html` in a web browser.
+Drag files onto the console to import them into the virtual disk. Use DOWNLOAD filename to save a file from the virtual disk to your computer.
 
-Webブラウザで `msxdos2vm.html` を開きます。
+## Limitations
 
-Type `HELP` to display the available commands.
-
-`HELP` と入力すると、使用できるコマンドの一覧が表示されます。
-
-Click **Load BDS C** to load the BDS C development tools from `bdsc.js`.
-
-**Load BDS C** ボタンを押すと、`bdsc.js` からBDS Cの開発ツールを読み込みます。
-
-## How to Copy Files to the VM / VMにファイルをコピーする方法
-
-Drag and drop files onto the console screen.
-
-プロンプト画面にファイルをドラッグ＆ドロップします。
-
-## Limitations / 制限事項
-
-This project does not emulate MSX video or sound hardware. Software that directly accesses MSX hardware may not work.
-
-MSXの映像・音声ハードウェアはエミュレートしていません。MSXのハードウェアを直接操作するソフトウェアは動作しない場合があります。
-
-CPU instruction and DOS compatibility are still under development.
-
-CPU命令およびDOS互換性については、引き続き開発中です。
+The VM lacks MSX video and audio hardware emulation, including VRAM. Software that accesses MSX hardware directly may fail.
 
 ## BDS C
 
-BDS C is a C compiler for CP/M-80 and MSX-DOS, targeting the Intel 8080 CPU.
+BDS C is a C compiler for CP/M-80 and MSX-DOS that targets the Intel 8080. Lifeboat released an MSX-DOS edition in Japan. BDS C also runs under MSX-DOS and MSX-DOS 2 through their CP/M compatibility. Leor Zolman developed BDS C and released it into the public domain in 2002. [BDS C official website](https://www.bdsoft.com/resources/bdsc.html)
 
-BDS CはCP/M-80とMSX-DOS向けの8080 CPU対応のC言語コンパイラです。
+### Load the bundled tools
 
-BDS C was developed by Leor Zolman and released into the public domain in 2002.
+Run LOADBDSC to load the BDS C tools into the current directory.
 
-BDS CはLeor Zolman氏によって開発され、2002年にパブリックドメインとして公開されました。
+### Compile with BDS C
 
-Official website / 公式サイト: https://www.bdsoft.com/resources/bdsc.html
-
-## Compiling with BDS C / BDS Cでのコンパイル方法
-
-To compile `ABC.C`, run the following commands:
-
-`ABC.C` をコンパイルするには、次のコマンドを実行します。
+Compile and link ABC.C as follows.
 
 ```text
 A:\>cc abc.c
 A:\>clink abc
 ```
 
-To run the compiled program:
+These commands can also go in bdscc.bat.
 
-コンパイルしたプログラムを実行するには、次のコマンドを入力します。
+```bat
+cc %1.c
+clink %1
+```
+
+Run the batch file with bdscc abc. Run the resulting program with abc.
 
 ```text
+A:\>bdscc abc
 A:\>abc
 ```
 
-## License / ライセンス
+### An Othello game that can be compiled with BDS C
+http://cpmarchives.classiccmp.org//cpm/Software/rlee/T/TINY_C/OTHELLO.C
+
+## MSX-C 1.2
+
+Put the MSX-C headers in A:\INCLUDE, separate from the BDS C version of STDIO.H. Microsoft M80 and L80 are required for assembly and linking. The CP/M versions have been tested. The versions included with MSX-DOS TOOLS and MSX-DOS2 TOOLS have not been tested.
+
+To build ABC.C, save the following as msxcc.bat. Adjust the commands as needed for your project.
+
+```bat
+SET INCLUDE=A:\INCLUDE
+cf -t %1
+cg -k %1
+m80 =%1/z
+del %1.mac
+l80 ck,%1,clib/s,crun/s,cend,%1/n/e
+```
+
+```text
+A:\>msxcc abc
+```
+
+## Microsoft M80 and L80
+
+M80 is a Z80 macro assembler and L80 is a linker. The VM has been tested with the CP/M versions. The versions included with MSX-DOS TOOLS and MSX-DOS2 TOOLS have not been tested. M80 source files use the .MAC extension.
+
+Save this example as HELLO.MAC.
+
+```asm
+        .Z80
+        CSEG
+
+START:  LD DE,MSG
+        LD C,9
+        CALL 5
+
+        RET
+
+MSG:    DB 13,10
+        DB 'Hello World!'
+        DB 13,10,'$'
+
+        END START
+```
+
+Assemble, link, and run the program.
+
+```text
+A:\>M80 =HELLO/Z
+A:\>L80 HELLO,HELLO/N/E
+A:\>HELLO
+```
+
+You can automate the assembly and link steps with a batch file.
+
+```bat
+m80 =%1/z
+l80 %1,%1/n/e
+```
+
+## ZSM 3.4 for CP/M
+
+The Zilog/Mostek Z80 Assembler uses the .ZSM extension. Save this example as TEST1.ZSM. It displays the letter A.
+
+```asm
+        ORG     0100H
+        LD      C,2
+        LD      E,41H
+        CALL    0005H
+        RET
+```
+
+Assemble the source and convert the resulting .HEX file to .COM.
+
+```text
+A:\>ZSM TEST1
+A:\>IHEX2COM TEST1.HEX
+```
+
+You can also put the commands in a batch file.
+
+```bat
+zsm %1
+ihex2com %1.hex
+```
+
+IHEX2COM is a built-in JavaScript shell command.
+
+## SLR Systems Z80ASM 1.32 for CP/M
+
+Z80ASM uses the .Z80 extension. Save this example as TEST1.Z80. It displays the letter A.
+
+```asm
+        ORG     0100H
+        LD      C,2
+        LD      E,41H
+        CALL    0005H
+        RET
+        END
+```
+
+Use /A to assemble the source in absolute mode and generate TEST1.COM directly.
+
+```text
+A:\>Z80ASM TEST1/A
+```
+
+To do the same in a batch file, use the following command.
+
+```bat
+Z80ASM %1/A
+```
+
+## License
 
 MIT License
+
