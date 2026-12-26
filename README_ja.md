@@ -3,6 +3,8 @@
 
 [Open MSX-DOS2 Virtual Machine](https://masakioba.github.io/msx-dos2-vm/msxdos2vm.html)
 
+### 20年以上前にやるべきことを、今更やりました。
+
 ## Ver 0.1
 - MSX-C 1.2 (MSX-DOS 2専用)が動作。
 - SLR Systems Z80ASM (CP/M)が動作。
