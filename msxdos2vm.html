@@ -125,7 +125,7 @@
 </head>
 <body>
 
-  <h1>MSX-DOS2 VM with BDS C for Web Ver 1.0 , R800/Z80 Monitor , supports MSX-C 1.2,M80,Z80ASM,ZSM</h1>
+  <h1>MSX-DOS2 VM with BDS C for Web Ver 0.1 , R800/Z80 Monitor , supports MSX-C 1.2,M80,Z80ASM,ZSM</h1>
 
   <div class="top-layout">
     <div class="terminal-container" id="dropZone">
@@ -1199,10 +1199,12 @@
       zRepeatBlock() { this.pc = (this.pc - 2) & 65535; this.wz = (this.pc + 1) & 65535; }
       zED(op) {
         // R800's extra multiply opcodes are dispatched ahead of standard Z80 ED.
-        if([0xC1,0xC9,0xD1,0xD9].includes(op)) {
+        if([0xC1,0xC9,0xD1,0xD9,0xE1,0xE9,0xF9].includes(op)) {
           this.execMULUB(this.getReg((op>>3)&7));return;
         }
-        if([0xC3,0xD3,0xE3,0xF3].includes(op)) {
+        // ED D3 and ED E3 do not produce ordinary products on real R800s.
+        // Leave them unimplemented and report them through the ED-NOP trace.
+        if(op===0xC3 || op===0xF3) {
           this.execMULUW(this.getRP((op>>4)&3));return;
         }
         const y=(op>>3)&7,p=y>>1,q=y&1;
@@ -1364,8 +1366,7 @@
       execMULUB(rVal) {
         const prod = (this.a * rVal) & 0xFFFF;
         this.setHL(prod);
-        this.flags.z = (prod === 0) ? 1 : 0;
-        this.flags.cy = (this.h !== 0) ? 1 : 0;
+        this.setR800MultiplyFlags(prod, 0xFF);
       }
 
       execMULUW(ssVal) {
@@ -1375,8 +1376,16 @@
         const high16 = Math.floor(prod / 65536) & 0xFFFF;
         this.setHL(low16);
         this.setDE(high16);
-        this.flags.z = (prod === 0) ? 1 : 0;
-        this.flags.cy = (high16 !== 0) ? 1 : 0;
+        this.setR800MultiplyFlags(prod, 0xFFFF);
+      }
+
+      setR800MultiplyFlags(product, operandMax) {
+        // The documented flags are S=0, Z=(result==0), P/V=0, C=overflow.
+        // H and N retain their previous values.
+        this.flags.s = 0;
+        this.flags.z = product === 0 ? 1 : 0;
+        this.flags.p = 0;
+        this.flags.cy = product > operandMax ? 1 : 0;
       }
 
       // MSX-DOS 1 FCB service helpers. DOS2 handle APIs below remain separate.
@@ -4411,21 +4420,45 @@
     }
 
     function runR800SelfTest() {
-      if (terminal.batch) return;
-      vm.reset();
-      terminal.print("\r\n[Testing R800 Hardware Multipliers...]\r\n");
-      const testBin = new Uint8Array([
-        0x3E, 12, 0x06, 34, 0xED, 0xC1,
-        0x21, 0xE8, 0x03, 0x01, 0xC8, 0x00, 0xED, 0xC3,
-        0x76
-      ]);
-      vm.load(0x0100, testBin);
-      while (!vm.halted) vm.step();
-      updateUI();
-      terminal.print(`  MULUB: 12 * 34 = 408 (HL: 0198h)\r\n`);
-      terminal.print(`  MULUW: 1000 * 200 = 200,000 (DE:HL = 0003h:0D40h)\r\n`);
-      terminal.print(`[R800 Multiplier Test PASSED!]\r\n\r\n`);
-      terminal.showPrompt();
+      const cpu = new MSXDOS_R800(terminal, vDisk, addTrace);
+      const flagMask = 0xD7; // S, Z, H, P/V, N, C
+      const tests = [
+        // Each case gives the starting AF, BC, DE, HL and SP, then expected DE, HL and flags.
+        {name:"MULUB A,B", op:0xC1, input:[0x0CD7,0x2200,0xABCD,0x1234,0xEFF0], expected:[0xABCD,0x0198,0x13]},
+        {name:"MULUB A,C", op:0xC9, input:[0x0FD7,0x0011,0xABCD,0x1234,0xEFF0], expected:[0xABCD,0x00FF,0x12]},
+        {name:"MULUB A,D", op:0xD1, input:[0x0087,0x0000,0xFF00,0x1234,0xEFF0], expected:[0xFF00,0x0000,0x42]},
+        {name:"MULUB A,E", op:0xD9, input:[0x10D7,0x0000,0x0010,0x1234,0xEFF0], expected:[0x0010,0x0100,0x13]},
+        {name:"MULUB A,H", op:0xE1, input:[0x11D7,0x0000,0xABCD,0x5566,0xEFF0], expected:[0xABCD,0x05A5,0x13]},
+        {name:"MULUB A,L", op:0xE9, input:[0x11D7,0x0000,0xABCD,0x5566,0xEFF0], expected:[0xABCD,0x06C6,0x13]},
+        {name:"MULUB A,A", op:0xF9, input:[0xFF94,0x0000,0xABCD,0x1234,0xEFF0], expected:[0xABCD,0xFE01,0x11]},
+        {name:"MULUW HL,BC (wide)", op:0xC3, input:[0x00D7,0x00C8,0xABCD,0x03E8,0xEFF0], expected:[0x0003,0x0D40,0x13]},
+        {name:"MULUW HL,BC (fits)", op:0xC3, input:[0x00D7,0x0001,0xABCD,0xFFFF,0xEFF0], expected:[0x0000,0xFFFF,0x12]},
+        {name:"MULUW HL,SP (low word zero)", op:0xF3, input:[0x0084,0,0xABCD,0x8000,0x0002], expected:[0x0001,0x0000,0x01]},
+        {name:"MULUW HL,SP (zero)", op:0xF3, input:[0x00D7,0,0xABCD,0x0000,0xFFFF], expected:[0x0000,0x0000,0x52]}
+      ];
+      let passed = 0;
+      terminal.print("\r\n[R800 multiplier self-test]\r\n");
+      for (const test of tests) {
+        const [af,bc,de,hl,sp] = test.input;
+        cpu.reset();
+        cpu.setPSW(af);
+        cpu.setBC(bc);
+        cpu.setDE(de);
+        cpu.setHL(hl);
+        cpu.sp = sp;
+        cpu.load(0x0100, Uint8Array.of(0xED, test.op));
+        const ran = cpu.step() && cpu.pc === 0x0102;
+        const actual = [cpu.getDE(), cpu.getHL(), cpu.getPSW() & flagMask];
+        const matches = ran && actual.every((value,index)=>value===test.expected[index]);
+        if (matches) passed++;
+        const format = ([d,h,f]) => "DE:HL=" + toHexLower(d,4) + ":" + toHexLower(h,4) + " F(masked)=" + toHexLower(f);
+        terminal.print("  " + (matches ? "PASS" : "FAIL") + " " + test.name + "  " + format(actual) +
+          (matches ? "" : "  expected " + format(test.expected)) + "\r\n");
+      }
+      terminal.print("[R800 multiplier test " + (passed===tests.length ? "PASS" : "FAIL") +
+        " (" + passed + "/" + tests.length + ")]\r\n\r\n");
+      if (terminal.isWaitingInput && terminal.inputMode === "shell" && !comProgramActive && !terminal.batch)
+        terminal.showPrompt();
     }
 
     function toHexLower(v, l = 2) { return v.toString(16).toLowerCase().padStart(l, "0"); }
