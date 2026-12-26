@@ -48,8 +48,8 @@ The R800 is a high-speed, Z80-compatible CPU with a 16-bit internal arithmetic u
 
 | Computer | Brand | MSX standard | Release year |
 | --- | --- | --- | --- |
-| FS-A1ST | Panasonic | MSX turbo R | 1990 |
-| FS-A1GT | Panasonic | MSX turbo R | 1991 |
+| FS-A1ST | Panasonic | MSXturboR | 1990 |
+| FS-A1GT | Panasonic | MSXturboR | 1991 |
 
 ## R800 multiply instructions
 
