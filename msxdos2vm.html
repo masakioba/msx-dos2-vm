@@ -134,7 +134,7 @@ a:hover {
 </head>
 <body>
 
-  <div><h1 style="display: inline;">MSX-DOS2 VM with BDS C for Web Ver 1.0 , R800/Z80 Monitor , supports MSX-C 1.2,M80,Z80ASM,ZSM</h1><a href="https://github.com/masakioba/msx-dos2-vm" target="_blank">   README </a></div>
+  <div><h1 style="display: inline;">MSX-DOS2 VM with BDS C for Web Ver 0.2 , R800/Z80 Monitor , supports MSX-C 1.2,M80,Z80ASM,ZSM</h1><a href="https://github.com/masakioba/msx-dos2-vm" target="_blank">   README </a></div>
 
   <div class="top-layout">
     <div class="terminal-container" id="dropZone">
@@ -3100,7 +3100,7 @@ a:hover {
     function viInfo(message=''){
       if(!vi.open)return;
       const row=viRow(),col=viPos()-viLine(row).start+1;
-      vi.status.textContent=[vi.mode,row+':'+col,vi.ending==='\n'?'[LF]':'[CRLF]',vi.dirty?'[modified]':'[saved]',message||vi.keys].filter(Boolean).join('  |  ');
+      vi.status.textContent=[vi.mode,row+':'+col,vi.ending==='\n'?'[LF]':'[CRLF]',vi.encoding==='sjis'?'[CP932]':'[UTF-8]',vi.dirty?'[modified]':'[saved]',message||vi.keys].filter(Boolean).join('  |  ');
       vi.gutter.hidden=!vi.number;
       if(vi.number){
         const n=viRows();
@@ -3146,7 +3146,7 @@ a:hover {
     }
     function viChanged(){
       vi.previous=viTextValue();
-      vi.dirty=vi.previous!==vi.saved||vi.ending!==vi.savedEnding||vi.eol!==vi.savedEol;
+      vi.dirty=vi.previous!==vi.saved||vi.ending!==vi.savedEnding||vi.eol!==vi.savedEol||vi.encoding!==vi.savedEncoding;
     }
     function viAdjust(start,end,len){
       for(const [name,pos] of vi.marks){
@@ -3283,19 +3283,90 @@ a:hover {
       if(at>=0)viCursor(at);
       else viInfo('Pattern not found: '+query);
     }
-    function viOpen(path) {
+    const viEncodingAliases = new Map([
+      ['utf8','utf8'], ['utf-8','utf8'], ['65001','utf8'], ['cp65001','utf8'],
+      ['sjis','sjis'], ['cp932','sjis'], ['932','sjis'], ['shift_jis','sjis'],
+      ['shift-jis','sjis'], ['windows-31j','sjis'],
+    ]);
+    // These Windows CP932 single bytes are absent from the browser Shift_JIS decoder.
+    const viSjisExtraBytes = new Map([[0xA0,0xF8F0],[0xFD,0xF8F1],[0xFE,0xF8F2],[0xFF,0xF8F3]]);
+    let viSjisEncodeMap;
+    function viDecodeSjis(bytes) {
+      const decoder = new TextDecoder('shift_jis',{fatal:true});
+      let text='', start=0;
+      for(let i=0;i<bytes.length;i++){
+        const byte=bytes[i];
+        if((byte>=0x81&&byte<=0x9F)||(byte>=0xE0&&byte<=0xFC)){
+          i++; // A trail byte can have the same value as a single-byte extension.
+          continue;
+        }
+        const code=viSjisExtraBytes.get(byte);
+        if(code===undefined)continue;
+        text+=decoder.decode(bytes.subarray(start,i))+String.fromCharCode(code);
+        start=i+1;
+      }
+      return text+decoder.decode(bytes.subarray(start));
+    }
+    function viBuildSjisEncodeMap() {
+      const map=new Map();
+      for(let byte=0;byte<=0x80;byte++)map.set(String.fromCharCode(byte),byte);
+      for(let byte=0xA1;byte<=0xDF;byte++)map.set(String.fromCharCode(byte+0xFEC0),byte);
+      for(const [byte,code] of viSjisExtraBytes)map.set(String.fromCharCode(code),byte);
+      const decoder=new TextDecoder('shift_jis',{fatal:true});
+      const bytes=new Uint8Array(2);
+      for(let lead=0x81;lead<=0xFC;lead++){
+        // Skip non-lead bytes and duplicate NEC/IBM encodings.
+        if((lead>0x9F&&lead<0xE0)||(lead>=0xED&&lead<=0xEF))continue;
+        bytes[0]=lead;
+        for(let trail=0x40;trail<=0xFC;trail++){
+          if(trail===0x7F)continue;
+          bytes[1]=trail;
+          try {
+            const char=decoder.decode(bytes);
+            if(!map.has(char))map.set(char,(lead<<8)|trail);
+          } catch (_) {} // Unassigned CP932 byte pair.
+        }
+      }
+      return map;
+    }
+    function viEncodeSjis(text) {
+      viSjisEncodeMap ??= viBuildSjisEncodeMap();
+      const bytes=new Uint8Array(text.length*2);
+      let out=0;
+      for(const char of text){
+        const encoded=viSjisEncodeMap.get(char);
+        if(encoded===undefined)throw Error('CP932 cannot encode U+'+char.codePointAt(0).toString(16).toUpperCase().padStart(4,'0'));
+        if(encoded>0xFF)bytes[out++]=encoded>>8;
+        bytes[out++]=encoded&0xFF;
+      }
+      return bytes.subarray(0,out);
+    }
+    function viOpen(path,requestedEncoding) {
       const existing=path?vDisk.getEntry(path):null;
       if(existing?.isDir) return false;
       const data=existing?existing.data:new Uint8Array(0);
       if(data.includes(0)) {terminal.print('vi: binary file not supported\r\n');return false;}
-      // Reject undecodable bytes rather than corrupting a binary file on save.
-      const decoder=new TextDecoder('utf-8',{fatal:true});
-      let content;
       const eof=data.indexOf(0x1A);
       const visible=eof<0?data:data.subarray(0,eof);
-      try{content=decoder.decode(visible);}catch(e){terminal.print('vi: invalid text before EOF\r\n');return false;}
+      let encoding=requestedEncoding||'utf8', content;
+      try {
+        if(encoding==='sjis')content=viDecodeSjis(visible);
+        else content=new TextDecoder('utf-8',{fatal:true}).decode(visible);
+      } catch (_) {
+        if(!requestedEncoding){
+          try {
+            content=viDecodeSjis(visible);
+            encoding='sjis';
+          } catch (_) {}
+        }
+        if(content===undefined){
+          terminal.print('vi: invalid '+(requestedEncoding||'UTF-8 or CP932')+' text before EOF\r\n');
+          return false;
+        }
+      }
       viRemember();
       Object.assign(vi,{open:true,path,original:existing,dirty:false,mode:'NORMAL',find:null,keys:'',search:null,searchReverse:false,undo:[],redo:[],marks:new Map(vi.fileMarks.get(path)),lineCount:0});
+      vi.encoding=vi.savedEncoding=encoding;
       vi.ending=!existing||content.includes('\r\n')?'\r\n':'\n';
       vi.eol=content.endsWith('\n');
       const ruler=document.createElement('canvas').getContext('2d');
@@ -3394,15 +3465,15 @@ a:hover {
       if(!shellDirectoryExists(parent.dir)) {viInfo('Directory not found');return false;}
       // Preserve the existing Ctrl-Z trailer, if any. New files receive one.
       const text=(viTextValue()+(vi.eol?'\n':'')).replace(/\n/g,vi.ending);
-      const contents=new TextEncoder().encode(text);
-      const tail=vi.suffix.length?vi.suffix:Uint8Array.of(0x1A);
-      const bytes=new Uint8Array(contents.length+tail.length);
-      bytes.set(contents);bytes.set(tail,contents.length);
       try {
+        const contents=vi.encoding==='sjis'?viEncodeSjis(text):new TextEncoder().encode(text);
+        const tail=vi.suffix.length?vi.suffix:Uint8Array.of(0x1A);
+        const bytes=new Uint8Array(contents.length+tail.length);
+        bytes.set(contents);bytes.set(tail,contents.length);
         await vDisk.putFileInDir(parent.dir,parent.name,bytes);
         if(!vi.path||current){
           viName(path);vi.original=vDisk.getEntry(path);vi.suffix=tail;
-          vi.saved=viTextValue();vi.savedEnding=vi.ending;vi.savedEol=vi.eol;viChanged();viHeader();
+          vi.saved=viTextValue();vi.savedEnding=vi.ending;vi.savedEol=vi.eol;vi.savedEncoding=vi.encoding;viChanged();viHeader();
         }
         renderVDiskList();viInfo('Written '+path+' ('+bytes.length+' bytes)');return true;
       } catch(e){viInfo('Write error: '+e.message);return false;}
@@ -3410,7 +3481,7 @@ a:hover {
 
     function viOptions(arg){
       const format=()=>vi.ending==='\n'?'unix':'dos';
-      const state=()=>[vi.number?'number':'nonumber','fileformat='+format(),'tabstop='+vi.tabstop].join('   ');
+      const state=()=>[vi.number?'number':'nonumber','fileformat='+format(),'fileencoding='+vi.encoding,'tabstop='+vi.tabstop].join('   ');
       if(!arg||/^a(ll?)?$/.test(arg))return viInfo(state());
       for(const token of arg.split(/\s+/)){
         const m=/^([a-z]+)(\?|=(.+))?$/.exec(token);
@@ -3419,12 +3490,16 @@ a:hover {
         if(name==='no'&&!suffix)throw Error('Use nonumber');
         let no=name.startsWith('no');
         if(no)name=name.slice(2);
-        const opts=['number','fileformat','tabstop'].filter(k=>k.startsWith(name)||({fileformat:'ff',tabstop:'ts'})[k]===name);
+        const opts=['number','fileformat','fileencoding','tabstop'].filter(k=>k.startsWith(name)||({fileformat:'ff',fileencoding:'fenc',tabstop:'ts'})[k]===name);
         if(opts.length!==1)throw Error('Unknown option: '+name);
         if(suffix==='?')continue;
         if(opts[0]==='number'&&!suffix)vi.number=!no;
         else if(!no&&opts[0]==='fileformat'&&['unix','dos'].includes(value)){
           vi.ending=value==='dos'?'\r\n':'\n';viChanged();
+        }else if(!no&&opts[0]==='fileencoding'){
+          const encoding=viEncodingAliases.get(value?.toLowerCase());
+          if(!encoding)throw Error('Unsupported fileencoding: '+(value||'(empty)'));
+          vi.encoding=encoding;viChanged();
         }else if(!no&&opts[0]==='tabstop'&&/^\d+$/.test(value)&&+value>=1&&+value<=64){
           vi.tabstop=+value;vi.area.style.tabSize=value;
         }else throw Error('Invalid option: '+token);
@@ -3486,6 +3561,9 @@ a:hover {
         ['保存する改行形式',[
           [':set ff=dos','CRLF（0D 0A）に変更。新規ファイルの初期値'],
           [':set ff=unix','LF（0A）に変更'],
+          [':set fenc=sjis','WindowsのCP932で保存。cp932、932も同じ指定。'],
+          [':set fenc=utf8','UTF-8で保存。65001も指定できます。新規ファイルの初期値。'],
+          ['VI ++enc=sjis filename','自動判別できないファイルをCP932として開きます。'],
           [':set fileformat=dos','ff は fileformat の短縮形。:se nu ts=8 ff=dos のようにまとめて設定できます。'],
           [':w','選択した形式で保存。既存のLFのみのファイルはLFを維持。混在時はCRLFに統一します。'],
           ['CR0D0A filename','VMのDOSプロンプトで使うコマンド。単独のLFをCRLFに変換します。']]]
@@ -4037,14 +4115,20 @@ a:hover {
 
       if (name === "VI") {
         if(parts.length===1){viOpen(null);return;}
-        if (parts.length !== 2 || /[*?]/.test(parts[1])) {
-          terminal.print("Usage: VI [filename]\r\n");terminal.showPrompt();return;
+        const option=/^\+\+enc=(.+)$/i.exec(parts[1]);
+        const encoding=option&&viEncodingAliases.get(option[1].toLowerCase());
+        if(option&&!encoding){
+          terminal.print("vi: unsupported encoding "+option[1]+"\r\n");terminal.showPrompt();return;
         }
-        const path=shellPath(parts[1]);
+        const filename=parts[option?2:1];
+        if (!filename || parts.length !== (option?3:2) || /[*?]/.test(filename)) {
+          terminal.print("Usage: VI [++enc=sjis|utf8] [filename]\r\n");terminal.showPrompt();return;
+        }
+        const path=shellPath(filename);
         if (!path || !shellParent(path).name || !shellDirectoryExists(shellParent(path).dir)) {
           terminal.print("Path not found\r\n");terminal.showPrompt();return;
         }
-        if(!viOpen(path))terminal.showPrompt();
+        if(!viOpen(path,encoding))terminal.showPrompt();
         return;
       }
 
@@ -4318,7 +4402,7 @@ a:hover {
           "  CD [dir], CHDIR [dir]           Change/show directory\r\n" +
           "  RD dir, RMDIR dir               Remove empty directory\r\n" +
           "  DOWNLOAD filename               Save file to PC\r\n" +
-          "  VI [filename]                   Open editor (:help, :set all, :se nu, :set ff=dos|unix, :w, :q!)\r\n" +
+          "  VI [++enc=sjis|utf8] [filename] Open editor (:help, :set fenc=sjis|utf8, :w, :q!)\r\n" +
           "  LOADBDSC                        Load BDS C from bdsc.js\r\n" +
           "  CLS                             Clear console\r\n" +
           "  name[.BAT] [args]               Run commands in order (%0..%9, %% for percent)\r\n" +
@@ -4691,7 +4775,7 @@ a:hover {
       renderVDiskList();
       resetVmState();
       terminal.setPrompt(getPromptStr());
-      terminal.print("MSX-DOS2 VM with BDS C ver 0.1 , supports MSX-C v1.2\r\nDrag and dropp files here\r\nType HELP to display the command list.\r\n");
+      terminal.print("MSX-DOS2 VM with BDS C for Web 0.2 , supports MSX-C v1.2\r\nDrag and dropp files here\r\nType HELP to display the command list.\r\n");
       terminal.showPrompt();
       termScreen.focus();
     })();
