@@ -5,6 +5,14 @@
 
 ### I finally did something I should have done over 20 years ago.
 
+## [NonromMSXweb](https://github.com/masakioba/NonromMSXweb) might serve as an alternative.
+A new MSX-compatible environment project, "[NonromMSXweb](https://github.com/masakioba/NonromMSXweb)," has incorporated the components of this project, excluding the machine-language monitor.
+NonromMSXweb includes an MSX-BASIC-compatible interpreter, offers enhanced MSX-BIOS support, and provides compatibility for FM and PSG sound sources as well as VDP9938-based graphics, aiming to run a wide range of MSX programs.
+
+The current project, "MSX-DOS2 VM with BDS C for Web", provides only a minimal MSX environment—sufficient for running MSX-C 1.2.
+This project is suitable for executing CP/M applications that do not rely on machine-specific features.
+For applications that utilize MSX-specific features, please use NonromMSXweb.
+
 ## Version 0.1
 December 26, 2026.  
 - Added support for MSX-C 1.2, which requires MSX-DOS 2.
