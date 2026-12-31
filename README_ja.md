@@ -5,6 +5,15 @@
 
 ### 20年以上前にやるべきことを、今更やりました。
 
+## [NonromMSXweb](https://github.com/masakioba/NonromMSXweb) がより良い代替になるかも知れません。
+
+MSX互換環境の新しいプロジェクト[NonromMSXweb](https://github.com/masakioba/NonromMSXweb)には、本プロジェクトの構成要素が（マシン語モニタを除いて）取り込まれています。
+NonromMSXwebにはMSX-BASIC互換インタープリタが含まれており、MSX-BIOSのサポートが強化されているほか、FM音源やPSG音源、VDP9938ベースのグラフィックスにも対応しているため、幅広いMSXプログラムを動作させることが可能です。
+
+一方、本プロジェクト「MSX-DOS2 VM with BDS C for Web」が提供するのは最小限のMSX環境であり、MSX-C 1.2を動作させるには十分ですが、それ以上の機能は備えていません。
+本プロジェクトは、特定の機種に依存しないCP/Mアプリケーションを実行するのに適しています。
+MSX固有の機能を利用するアプリケーションについては、NonromMSXwebをご利用ください。
+
 ## Ver 0.1
 2026年12月26日
 - MSX-C 1.2 (MSX-DOS 2専用)が動作。
