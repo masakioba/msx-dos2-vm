@@ -1,5 +1,5 @@
 **English** | [日本語 (Japanese)](README_ja.md)  
-# MSX-DOS2 VM with BDS C for Web Ver 0.1
+# MSX-DOS2 VM with BDS C for Web Ver 0.2
 
 [Open MSX-DOS2 Virtual Machine](https://masakioba.github.io/msx-dos2-vm/msxdos2vm.html)
 
