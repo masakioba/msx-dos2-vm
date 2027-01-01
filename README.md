@@ -1,5 +1,5 @@
 **English** | [日本語 (Japanese)](README_ja.md)  
-# MSX-DOS2 VM with BDS C for Web Ver 0.2
+# MSX-DOS2 VM with BDS C for Web Ver 0.3
 
 [Open MSX-DOS2 Virtual Machine](https://masakioba.github.io/msx-dos2-vm/msxdos2vm.html)
 
@@ -49,6 +49,7 @@ The VM is designed to run text-based applications without the original MSX-DOS s
 | ZSM | CP/M | Zilog/Mostek Z80 Assembler 3.4 | Tested |
 | Z80ASM 1.32 | CP/M | SLR Systems | Tested |
 | MSX-C 1.2 | MSX-DOS 2 | ASCII | Tested |
+| ASM | MSX-DOS 1 | MSX Self Assembler Rev 1.4 , K.Nagai | Tested |
 
 ## What is the R800?
 
