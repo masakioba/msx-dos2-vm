@@ -1,5 +1,5 @@
 [English](README.md) | **日本語 (Japanese)**  
-# MSX-DOS2 VM with BDS C for Web Ver 0.2
+# MSX-DOS2 VM with BDS C for Web Ver 0.3
 
 [Open MSX-DOS2 Virtual Machine](https://masakioba.github.io/msx-dos2-vm/msxdos2vm.html)
 
@@ -56,6 +56,7 @@ MSX-BASICには対応しません。
 | ZSM | CP/M | Zilog/Mostek Z80 Assembler Version 3.4 | 〇 |
 | Z80ASM 1.32 | CP/M | SLR Systems | 〇 |
 | MSX-C Ver 1.2 | MSX-DOS 2 | ASCII | 〇 |
+| ASM | MSX-DOS 1 | MSX Self Assembler Rev 1.4 , K.Nagai | 〇 |
 
 ## R800とは
 Z80上位互換の高速16ビットCPUです。  
