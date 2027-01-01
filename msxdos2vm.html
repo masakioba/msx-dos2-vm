@@ -856,8 +856,9 @@ a:hover {
         this.memory[this.mapperTable+8] = 0;
         for (let i=0;i<16;i++) {
           const a=this.mapperJumps+i*3;
-          this.memory[a]=0xC9; // RET placeholder, dispatch is handled in step().
-          this.memory[a+1]=0; this.memory[a+2]=0;
+          // Copied entries also jump back to the address intercepted by step().
+          this.memory[a]=0xC3;
+          this.memory[a+1]=a&255; this.memory[a+2]=a>>>8;
         }
         this.sp = 0xF000;
         this.push16(0x0000);
@@ -961,7 +962,7 @@ a:hover {
           this.traceHardware('MAPPER-CALL',`ROUTINE=${index===4?'CAL_SEG':'CALLS'} SEG=${this.diagHex(segment,2)} TARGET=${this.diagHex(target)} RETURN=${this.diagHex(returnPC)} PAGE=${page}`);
           this.pc=target;
           return;
-        } else if(index===6 || index>=8) {
+        } else if(index>=6) {
           if(isGet)this.a=this.mapperPages[page];
           else if(page!==3)this.setMapperPage(page,this.a);
         }
@@ -2044,8 +2045,13 @@ a:hover {
         const readRecord = traceRead ? this.memory[(de+32)&65535] : 0;
         const callId = ++this.bdosTraceCount;
         this.onTrace(`[BDOS ${callId} IN] ${start}${extra}`);
-        try { return this.handleBDOSCore(); }
-        finally {
+        try {
+          const result = this.handleBDOSCore();
+          // Legacy BDOS callers such as ASM.COM branch on Z after CONSTAT.
+          if ((fn < 0x40 || fn > 0x70) && !this.halted && this.dosWaiting === null)
+            this.ora8(this.a);
+          return result;
+        } finally {
           this.onTrace(`[BDOS ${callId} OUT] C=${h8(fn)} A=${h8(this.a)} B=${h8(this.b)} DE=${h(this.getDE())} HL=${h(this.getHL())} CY=${this.flags.cy} HALT=${this.halted?1:0}`);
           if (fn === 0x44 && this.a === 0 && this.traceBdosText(de).toLowerCase().endsWith('.tco')) {
             this.cfTcoHandle = this.b;
